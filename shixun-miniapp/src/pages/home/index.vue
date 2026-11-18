@@ -344,8 +344,6 @@ async function promptDailyQuiz() {
 }
 
 const ONBOARDING_KEY = 'smart_pig_onboarded_v1'
-// 测试期间每次进入首页都弹引导；上线前改回 false（只首次弹）
-const ALWAYS_SHOW_ONBOARDING = true
 const showOnboarding = ref(false)
 const showInvitePopup = ref(false)
 const onboardingStep = ref(0)
@@ -426,7 +424,7 @@ function maybeShowInvitePopup() {
 onShow(() => {
   user.value = getSession()?.user
   creatorMode.value = readCreatorMode()
-  if (ALWAYS_SHOW_ONBOARDING || !uni.getStorageSync(ONBOARDING_KEY)) {
+  if (user.value && !uni.getStorageSync(ONBOARDING_KEY)) {
     onboardingStep.value = 0
     setTimeout(() => { showOnboarding.value = true; locateStep() }, 300)
   } else if (user.value) {
