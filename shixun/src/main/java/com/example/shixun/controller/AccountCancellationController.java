@@ -59,7 +59,7 @@ public class AccountCancellationController {
         }
 
         Long userId = principal.userId();
-        Map<String, Object> user = one("SELECT id,username,password,role FROM user WHERE id=? LIMIT 1", userId);
+        Map<String, Object> user = one("SELECT id,username,password,role,phone FROM user WHERE id=? LIMIT 1", userId);
         if (user == null || !"user".equalsIgnoreCase(String.valueOf(user.get("role")))) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "登录身份已失效，请重新登录");
         }
@@ -90,6 +90,9 @@ public class AccountCancellationController {
         if (tableExists("payment_refund") && count("SELECT COUNT(*) FROM payment_refund WHERE user_id=? AND status IN ('pending','review','processing')", userId) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "还有未完成的退款申请，请处理完成后再注销");
         }
+
+        // 注销前记录身份标识（手机号/openid），供一周内重新注册判重使用。
+        recordDeletionIdentifiers(userId, user.get("phone"));
 
         // Delete data that has no fulfilment or audit value, while retaining
         // order/payment/credit ledgers in de-identified form.
@@ -146,6 +149,23 @@ public class AccountCancellationController {
         if (configured == null || configured.isBlank()) configured = System.getenv("CREATIVE_ASSET_PRIVATE_ROOT");
         if (configured == null || configured.isBlank()) configured = "/opt/smart_pig/shixun/src/main/resources/static";
         return Paths.get(configured).toAbsolutePath().normalize();
+    }
+
+    private void recordDeletionIdentifiers(Long userId, Object phoneValue) {
+        if (!tableExists("user_deletion_record")) return;
+        String phone = phoneValue == null ? null : String.valueOf(phoneValue);
+        if (phone != null && !phone.isBlank()) {
+            jdbc.update("INSERT INTO user_deletion_record (user_id,identifier,identifier_type) VALUES (?,?,'phone')", userId, phone.trim());
+        }
+        if (tableExists("wechat_user_binding")) {
+            List<Map<String, Object>> bindings = jdbc.queryForList("SELECT openid FROM wechat_user_binding WHERE user_id=?", userId);
+            for (Map<String, Object> binding : bindings) {
+                String openid = binding.get("openid") == null ? null : String.valueOf(binding.get("openid"));
+                if (openid != null && !openid.isBlank()) {
+                    jdbc.update("INSERT INTO user_deletion_record (user_id,identifier,identifier_type) VALUES (?,?,'openid')", userId, openid.trim());
+                }
+            }
+        }
     }
 
     private Long platformUserId(Long userId) {

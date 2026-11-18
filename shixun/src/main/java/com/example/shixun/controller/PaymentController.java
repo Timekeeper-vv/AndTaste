@@ -5,6 +5,7 @@ import com.example.shixun.security.JwtService;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.example.shixun.service.ConsumerInviteCashService;
 import com.example.shixun.service.CreativeProjectService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -83,6 +84,7 @@ public class PaymentController {
     private final ObjectMapper mapper;
     private final TransactionTemplate transactions;
     private final CreativeProjectService creativeProjects;
+    private final ConsumerInviteCashService inviteCash;
     // One thread-safe client is shared by all payment requests so TCP/TLS and
     // HTTP/2 connections are reused under concurrent checkout traffic.
     private final HttpClient http = HttpClient.newBuilder()
@@ -124,11 +126,12 @@ public class PaymentController {
     );
 
     public PaymentController(JdbcTemplate jdbc, ObjectMapper mapper, PlatformTransactionManager transactionManager,
-                             CreativeProjectService creativeProjects) {
+                             CreativeProjectService creativeProjects, ConsumerInviteCashService inviteCash) {
         this.jdbc = jdbc;
         this.mapper = mapper;
         this.transactions = new TransactionTemplate(transactionManager);
         this.creativeProjects = creativeProjects;
+        this.inviteCash = inviteCash;
     }
 
     @GetMapping("/packages")
@@ -2589,6 +2592,8 @@ public class PaymentController {
         String productCode = String.valueOf(order.get("product_code"));
         int changed = jdbc.update("UPDATE payment_order SET status='paid',provider_order_no=?,paid_at=NOW() WHERE order_no=? AND status IN ('pending','manual_review')", providerOrderNo, orderNo);
         if (changed == 0) return;
+        // 好友邀新现金返佣：被邀请人实付金额（amount_fen）的1%计入邀请人现金收益账户。
+        inviteCash.recordCommission(userId, orderNo, BigDecimal.valueOf(toLong(order.get("amount_fen")), 2));
         if (productCode.startsWith("sample_fee_")) {
             try {
                 long requestId = Long.parseLong(productCode.substring("sample_fee_".length()));

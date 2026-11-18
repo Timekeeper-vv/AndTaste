@@ -74,6 +74,18 @@
         </view>
       </view>
     </view>
+
+    <view v-if="showInvitePopup" class="invite-popup-mask" @tap="showInvitePopup = false">
+      <view class="invite-popup" @tap.stop>
+        <text class="invite-popup-title">✨邀请好友，躺赚现金返佣✨</text>
+        <text class="invite-popup-line">专属邀请海报一键生成转发</text>
+        <text class="invite-popup-line">每一位直邀好友均有积分奖励，好友消费更可获得消费金额 1% 现金！</text>
+        <text class="invite-popup-line">现金每日提现，且不消耗积分！</text>
+        <text class="invite-popup-note">※只算一级邀请，好友再邀请别人，奖励归好友</text>
+        <view class="invite-popup-primary" @tap="openInvitePoster">立即参与</view>
+        <text class="invite-popup-detail" @tap="openInviteRules">了解详情</text>
+      </view>
+    </view>
   </view>
 </template>
 
@@ -335,6 +347,7 @@ const ONBOARDING_KEY = 'smart_pig_onboarded_v1'
 // 测试期间每次进入首页都弹引导；上线前改回 false（只首次弹）
 const ALWAYS_SHOW_ONBOARDING = true
 const showOnboarding = ref(false)
+const showInvitePopup = ref(false)
 const onboardingStep = ref(0)
 const targetRect = ref({ top: 0, left: 0, width: 0, height: 0 })
 const bubbleBelow = ref(true)
@@ -382,6 +395,7 @@ function locateStep() {
 function finishOnboarding() {
   showOnboarding.value = false
   uni.setStorageSync(ONBOARDING_KEY, 1)
+  maybeShowInvitePopup()
 }
 function nextOnboarding() {
   if (onboardingStep.value >= onboardingSteps.length - 1) { finishOnboarding(); return }
@@ -393,12 +407,30 @@ function prevOnboarding() {
 }
 function skipOnboarding() { finishOnboarding() }
 
+function openInvitePoster() {
+  showInvitePopup.value = false
+  uni.navigateTo({ url: '/pages/invite-cash/index' })
+}
+function openInviteRules() {
+  showInvitePopup.value = false
+  uni.navigateTo({ url: '/pages/invite-cash/rules' })
+}
+function maybeShowInvitePopup() {
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' })
+  const marker = `smart_pig_invite_cash_popup_${today}`
+  if (uni.getStorageSync(marker)) return
+  uni.setStorageSync(marker, 1)
+  showInvitePopup.value = true
+}
+
 onShow(() => {
   user.value = getSession()?.user
   creatorMode.value = readCreatorMode()
   if (ALWAYS_SHOW_ONBOARDING || !uni.getStorageSync(ONBOARDING_KEY)) {
     onboardingStep.value = 0
     setTimeout(() => { showOnboarding.value = true; locateStep() }, 300)
+  } else if (user.value) {
+    maybeShowInvitePopup()
   }
   if (user.value) { void refreshHome(); void promptDailyQuiz() }
   else {
@@ -428,6 +460,13 @@ onShow(() => {
 .spotlight-nav{display:flex;align-items:center;gap:22rpx}
 .spotlight-prev{color:#5f7268;font-size:24rpx}
 .spotlight-next{display:flex;align-items:center;justify-content:center;min-width:160rpx;height:72rpx;padding:0 30rpx;border-radius:36rpx;background:#1b775e;color:#fff;font-size:26rpx;font-weight:700}
+.invite-popup-mask{position:fixed;inset:0;z-index:1300;display:flex;align-items:center;justify-content:center;padding:0 56rpx;background:rgba(15,28,22,.55)}
+.invite-popup{display:flex;width:100%;flex-direction:column;align-items:center;padding:44rpx 40rpx 38rpx;border-radius:28rpx;background:#fffdf8;box-shadow:0 24rpx 72rpx rgba(0,0,0,.28)}
+.invite-popup-title{color:#263d33;font-size:34rpx;font-weight:800;text-align:center;line-height:1.4}
+.invite-popup-line{margin-top:18rpx;color:#5f7268;font-size:23rpx;line-height:1.6;text-align:center}
+.invite-popup-note{margin-top:14rpx;color:#b8842f;font-size:20rpx;text-align:center}
+.invite-popup-primary{display:flex;align-items:center;justify-content:center;width:380rpx;height:88rpx;margin-top:30rpx;border-radius:44rpx;background:#087f6c;color:#fff;font-size:28rpx;font-weight:800}
+.invite-popup-detail{margin-top:18rpx;color:#8a948e;font-size:22rpx;text-decoration:underline}
 </style>
 
 <style scoped lang="scss">

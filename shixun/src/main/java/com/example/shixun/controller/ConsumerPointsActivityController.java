@@ -4,6 +4,7 @@ import com.example.shixun.security.JwtAuthenticationFilter;
 import com.example.shixun.security.JwtService;
 import com.example.shixun.service.ConsumerPointsInviteService;
 import com.example.shixun.service.ConsumerPointsRewardService;
+import com.example.shixun.service.ConsumerInviteCashService;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -41,13 +42,16 @@ public class ConsumerPointsActivityController {
     private final TransactionTemplate transactions;
     private final ConsumerPointsRewardService rewards;
     private final ConsumerPointsInviteService invites;
+    private final ConsumerInviteCashService inviteCash;
 
     public ConsumerPointsActivityController(JdbcTemplate jdbc, PlatformTransactionManager transactionManager,
-                                            ConsumerPointsRewardService rewards, ConsumerPointsInviteService invites) {
+                                            ConsumerPointsRewardService rewards, ConsumerPointsInviteService invites,
+                                            ConsumerInviteCashService inviteCash) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
         this.rewards = rewards;
         this.invites = invites;
+        this.inviteCash = inviteCash;
     }
 
     @GetMapping("/overview")
@@ -62,6 +66,7 @@ public class ConsumerPointsActivityController {
         out.put("usage", usageState(userId, today));
         out.put("share", shareState(userId, today));
         out.put("invite", invites.stats(userId));
+        out.put("inviteCash", inviteCash.account(userId));
         out.put("creditAccount", account(userId));
         out.put("tasks", jdbc.queryForList("SELECT campaign_key campaignKey,title,brief,deadline,reward_amount rewardAmount,status FROM consumer_bounty_task WHERE status='active' AND (deadline IS NULL OR deadline>=?) ORDER BY id DESC", today));
         return out;
@@ -276,6 +281,7 @@ public class ConsumerPointsActivityController {
             jdbc.update("INSERT INTO consumer_points_red_packet_claim (event_id,user_id,points) VALUES (?,?,?)", eventId, userId, points);
             jdbc.update("UPDATE consumer_points_red_packet_event SET claimed_count=claimed_count+1 WHERE id=?", eventId);
             grantPoints(userId, points, "红包雨 " + slot + ":00");
+            inviteCash.incrementTask(userId);
             Map<String, Object> out = new LinkedHashMap<>(); out.put("points", points); out.put("creditAccount", account(userId));
             return out;
         }));
@@ -405,6 +411,7 @@ public class ConsumerPointsActivityController {
             if (next >= 7) {
                 grantPoints(userId, 100, "完成积分答题");
                 jdbc.update("UPDATE consumer_points_quiz_session SET status='completed',completed_at=NOW() WHERE id=?", sessionId);
+                inviteCash.incrementTask(userId);
                 out.put("completed", true); out.put("points", 100); out.put("creditAccount", account(userId));
             } else {
                 out.put("completed", false); out.put("position", next + 1); out.put("question", questionFor(sessionId, next));

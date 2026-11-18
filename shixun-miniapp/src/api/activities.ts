@@ -26,3 +26,8 @@ export const claimShareReward = (channel = 'timeline') => request<any>(
 )
 export const getInviteCode = () => request<any>('/api/creative/ai/consumer-activities/invite/code')
 export const getMyBountyRevenue = () => request<any[]>('/api/creative/ai/consumer-activities/revenue/mine')
+
+export const getInviteCashAccount = () => request<any>('/api/creative/ai/invite-cash/account')
+export const getInviteCashLedger = () => request<any[]>('/api/creative/ai/invite-cash/ledger')
+export const getInviteCashWithdrawals = () => request<any[]>('/api/creative/ai/invite-cash/withdrawals')
+export const withdrawInviteCash = () => request<any>('/api/creative/ai/invite-cash/withdraw', { method: 'POST' })

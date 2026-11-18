@@ -189,7 +189,7 @@ public class UserController {
             .thenApply(saved -> {
                 if (publicRegistration) {
                     recordComplianceConsent(saved.getId(), body);
-                    consumerPointsInviteService.bindOnRegistration(saved.getId(), text(body.get("inviteCode")));
+                    consumerPointsInviteService.bindOnRegistration(saved.getId(), text(body.get("inviteCode")), saved.getPhone(), null);
                 }
                 synchronizePlatformIdentity(saved);
                 return ResponseEntity.status(HttpStatus.CREATED).body(saved);
@@ -246,7 +246,7 @@ public class UserController {
         try {
             User created = userService.createSocialUser(user);
             recordComplianceConsent(created.getId(), body);
-            consumerPointsInviteService.bindOnRegistration(created.getId(), text(body.get("inviteCode")));
+            consumerPointsInviteService.bindOnRegistration(created.getId(), text(body.get("inviteCode")), created.getPhone(), null);
             synchronizePlatformIdentity(created);
             userService.touchLastLogin(created.getId());
             recordLoginAudit(created.getId(), "email_registration", "success", null);
@@ -720,7 +720,7 @@ public class UserController {
             User created = createWechatUser(body);
             userService.createSocialUser(created);
             recordComplianceConsent(created.getId(), body);
-            consumerPointsInviteService.bindOnRegistration(created.getId(), text(body.get("inviteCode")));
+            consumerPointsInviteService.bindOnRegistration(created.getId(), text(body.get("inviteCode")), created.getPhone(), identity.openId());
             jdbc.update("INSERT INTO wechat_user_binding(user_id,app_id,openid) VALUES (?,?,?)",
                     created.getId(), appId, identity.openId());
             synchronizePlatformIdentity(created);
@@ -794,7 +794,7 @@ public class UserController {
             if (interruptedRegistration != null) return new WechatLoginOutcome(interruptedRegistration, false);
             userService.createSocialUser(created);
             recordComplianceConsent(created.getId(), phoneLoginConsent());
-            consumerPointsInviteService.bindOnRegistration(created.getId(), text(body == null ? null : body.get("inviteCode")));
+            consumerPointsInviteService.bindOnRegistration(created.getId(), text(body == null ? null : body.get("inviteCode")), created.getPhone(), identity.openId());
             jdbc.update("INSERT INTO wechat_user_binding(user_id,app_id,openid) VALUES (?,?,?)",
                     created.getId(), identity.appId(), identity.openId());
             synchronizePlatformIdentity(created);

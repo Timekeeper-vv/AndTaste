@@ -11,6 +11,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.SecureRandom;
 import java.sql.Timestamp;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -28,6 +29,8 @@ public class ConsumerPointsInviteService {
     private static final Logger log = LoggerFactory.getLogger(ConsumerPointsInviteService.class);
     public static final int INVITER_POINTS = 80;
     public static final int INVITEE_POINTS = 200;
+    /** 单个账号最多成功绑定的被邀请好友数量上限。 */
+    public static final int MAX_INVITEES = 200;
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int CODE_LENGTH = 8;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -83,7 +86,7 @@ public class ConsumerPointsInviteService {
      * Binds a new account to the invite code owner and pays both sides.
      * Returns true only when this call created the binding and the rewards.
      */
-    public boolean bindOnRegistration(long inviteeUserId, String rawCode) {
+    public boolean bindOnRegistration(long inviteeUserId, String rawCode, String phone, String openid) {
         String code = normalize(rawCode);
         if (code == null) return false;
         try {
@@ -99,6 +102,11 @@ public class ConsumerPointsInviteService {
                 Integer existing = jdbc.queryForObject(
                         "SELECT COUNT(*) FROM consumer_points_invite_record WHERE invitee_id=?", Integer.class, inviteeUserId);
                 if (existing != null && existing > 0) return false;
+                Integer inviteeCount = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM consumer_points_invite_record WHERE inviter_id=?", Integer.class, inviterId);
+                if (inviteeCount != null && inviteeCount >= MAX_INVITEES) return false;
+                // 老用户注销后一周内重新注册，不计为有效邀请（不建立邀请关系、不发放奖励）。
+                if (isRecentlyDeletedUser(phone, openid)) return false;
                 try {
                     jdbc.update("INSERT INTO consumer_points_invite_record (inviter_id,invitee_id,invite_code,inviter_points,invitee_points) VALUES (?,?,?,?,?)",
                             inviterId, inviteeUserId, code, INVITER_POINTS, INVITEE_POINTS);
@@ -113,6 +121,18 @@ public class ConsumerPointsInviteService {
             log.warn("invite binding skipped for user {}: {}", inviteeUserId, error.getMessage());
             return false;
         }
+    }
+
+    private boolean isRecentlyDeletedUser(String phone, String openid) {
+        List<String> identifiers = new ArrayList<>();
+        if (phone != null && !phone.isBlank()) identifiers.add(phone.trim());
+        if (openid != null && !openid.isBlank()) identifiers.add(openid.trim());
+        if (identifiers.isEmpty()) return false;
+        StringBuilder sql = new StringBuilder("SELECT COUNT(*) FROM user_deletion_record WHERE identifier IN (");
+        for (int i = 0; i < identifiers.size(); i++) sql.append(i == 0 ? "?" : ",?");
+        sql.append(") AND deleted_at >= DATE_SUB(NOW(), INTERVAL 7 DAY)");
+        Integer count = jdbc.queryForObject(sql.toString(), Integer.class, identifiers.toArray());
+        return count != null && count > 0;
     }
 
     private static String normalize(String rawCode) {
