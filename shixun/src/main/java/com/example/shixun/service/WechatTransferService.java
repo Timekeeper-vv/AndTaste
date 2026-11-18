@@ -1,6 +1,7 @@
 package com.example.shixun.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -24,10 +25,15 @@ import java.security.spec.X509EncodedKeySpec;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 
 /**
  * 微信「商家转账到零钱」——提现免审核，直接打款到用户微信零钱。
@@ -46,6 +52,8 @@ public class WechatTransferService {
     @Value("${payment.wechat.private-key-path:}") private String privateKeyPath;
     @Value("${payment.wechat.platform-public-key-path:}") private String platformPublicKeyPath;
     @Value("${payment.wechat.platform-serial-no:}") private String platformSerialNo;
+    @Value("${payment.wechat.api-v3-key:}") private String apiV3Key;
+    @Value("${payment.wechat.transfer-notify-url:}") private String transferNotifyUrl;
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
@@ -62,6 +70,8 @@ public class WechatTransferService {
 
     public record TransferResult(boolean success, String state, String transferBillNo) {}
 
+    public boolean enabled() { return transferEnabled; }
+
     public TransferResult transfer(long userId, long amountFen, String outBillNo, String remark) {
         if (!transferEnabled) {
             throw new IllegalStateException("微信零钱提现尚未开通，请联系平台完成微信「商家转账」配置后重试");
@@ -73,13 +83,14 @@ public class WechatTransferService {
         String openid = boundOpenId(userId);
         if (blank(openid)) throw new IllegalStateException("该账号尚未绑定微信，无法转账到零钱，请使用微信登录后重试");
 
-        Map<String, Object> payload = Map.of(
-                "appid", appId,
-                "out_bill_no", outBillNo,
-                "transfer_scene_id", transferSceneId.trim(),
-                "openid", openid,
-                "transfer_amount", amountFen,
-                "transfer_remark", blank(remark) ? "邀请返现提现" : remark);
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("appid", appId);
+        payload.put("out_bill_no", outBillNo);
+        payload.put("transfer_scene_id", transferSceneId.trim());
+        payload.put("openid", openid);
+        payload.put("transfer_amount", amountFen);
+        payload.put("transfer_remark", blank(remark) ? "邀请返现提现" : remark);
+        if (!blank(transferNotifyUrl)) payload.put("notify_url", transferNotifyUrl);
 
         try {
             Map<String, Object> response = postJson("/v3/fund-app/mch-transfer/transfer-bills", payload);
@@ -95,6 +106,81 @@ public class WechatTransferService {
         } catch (Exception e) {
             throw new IllegalStateException("微信零钱转账失败：" + safeMessage(e));
         }
+    }
+
+    /** 验签并解密微信转账结果回调，返回 {outBillNo, state, transferBillNo}。 */
+    public Map<String, String> decryptNotification(String timestamp, String nonce, String signature, String serial, String rawBody) {
+        if (blank(timestamp) || blank(nonce) || blank(signature) || blank(rawBody)) {
+            throw new IllegalArgumentException("微信转账回调参数缺失");
+        }
+        if (!verifySignature(timestamp, nonce, signature, serial, rawBody)) {
+            throw new IllegalArgumentException("微信转账回调验签失败");
+        }
+        try {
+            JsonNode root = mapper.readTree(rawBody);
+            JsonNode resource = root.path("resource");
+            String plaintext = decryptWechatResource(
+                    resource.path("associated_data").asText(""),
+                    resource.path("nonce").asText(""),
+                    resource.path("ciphertext").asText(""));
+            JsonNode bill = mapper.readTree(plaintext);
+            Map<String, String> out = new LinkedHashMap<>();
+            out.put("outBillNo", bill.path("out_bill_no").asText(""));
+            out.put("state", bill.path("state").asText(""));
+            out.put("transferBillNo", bill.path("transfer_bill_no").asText(""));
+            return out;
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalArgumentException("微信转账回调解密失败：" + safeMessage(e));
+        }
+    }
+
+    /** 主动查询转账单状态，用于回调丢失时的兜底兑账。 */
+    public TransferResult queryTransfer(String outBillNo) {
+        if (blank(outBillNo)) throw new IllegalStateException("转账单号无效");
+        try {
+            Map<String, Object> response = getJson("/v3/fund-app/mch-transfer/transfer-bills/out-bill-no/" + outBillNo);
+            String state = String.valueOf(response.getOrDefault("state", "")).trim();
+            String billNo = String.valueOf(response.getOrDefault("transfer_bill_no", "")).trim();
+            boolean success = Set.of("SUCCESS", "ACCEPTED", "PROCESSING").contains(state);
+            return new TransferResult(success, state, billNo);
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("查询转账状态失败：" + safeMessage(e));
+        }
+    }
+
+    private Map<String, Object> getJson(String path) throws Exception {
+        String nonce = UUID.randomUUID().toString().replace("-", "");
+        String timestamp = String.valueOf(Instant.now().getEpochSecond());
+        String message = "GET\n" + path + "\n" + timestamp + "\n" + nonce + "\n\n";
+        String authorization = "WECHATPAY2-SHA256-RSA2048 mchid=\"" + mchId + "\",nonce_str=\"" + nonce
+                + "\",timestamp=\"" + timestamp + "\",serial_no=\"" + serialNo
+                + "\",signature=\"" + sign(message, merchantPrivateKey()) + "\"";
+        HttpRequest request = HttpRequest.newBuilder(URI.create("https://api.mch.weixin.qq.com" + path))
+                .timeout(Duration.ofSeconds(15))
+                .header("Accept", "application/json")
+                .header("Authorization", authorization)
+                .GET()
+                .build();
+        HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
+        if (response.statusCode() < 200 || response.statusCode() >= 300) {
+            throw new IllegalStateException("微信转账返回 HTTP " + response.statusCode());
+        }
+        verifyWechatApiResponse(response);
+        return response.body().isBlank() ? Map.of() : mapper.readValue(response.body(), new TypeReference<Map<String, Object>>() {});
+    }
+
+    private String decryptWechatResource(String associatedData, String nonce, String ciphertext) throws Exception {
+        byte[] key = apiV3Key.getBytes(StandardCharsets.UTF_8);
+        if (key.length != 32) throw new IllegalStateException("微信支付 API v3 Key 必须为32字节");
+        if (blank(nonce) || blank(ciphertext)) throw new IllegalArgumentException("微信转账回调加密资源无效");
+        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, nonce.getBytes(StandardCharsets.UTF_8)));
+        cipher.updateAAD((associatedData == null ? "" : associatedData).getBytes(StandardCharsets.UTF_8));
+        return new String(cipher.doFinal(Base64.getDecoder().decode(ciphertext)), StandardCharsets.UTF_8);
     }
 
     private String boundOpenId(long userId) {

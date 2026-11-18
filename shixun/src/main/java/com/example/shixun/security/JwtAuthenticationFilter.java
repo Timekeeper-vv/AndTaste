@@ -61,6 +61,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         // payloads. Do not broaden this exemption to arbitrary "callback" URLs.
         return path.equals("/api/payments/wechat/notify")
                 || path.equals("/api/payments/wechat/refund-notify")
+                || path.equals("/api/creative/ai/invite-cash/transfer-notify")
                 || path.equals("/api/logistics/callback/kuaidi100");
     }
 

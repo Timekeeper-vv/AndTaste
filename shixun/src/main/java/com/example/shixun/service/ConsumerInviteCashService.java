@@ -2,6 +2,7 @@ package com.example.shixun.service;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -135,7 +136,8 @@ public class ConsumerInviteCashService {
             BigDecimal amount = balance.multiply(WITHDRAW_RATE).setScale(2, RoundingMode.DOWN);
             if (amount.signum() <= 0) throw new IllegalStateException("当前可提现金额为0");
             String transferNo = newTransferNo();
-            jdbc.update("INSERT INTO consumer_invite_withdrawal (user_id,amount,status,transfer_no) VALUES (?,?,'processing',?)", userId, amount, transferNo);
+            jdbc.update("INSERT INTO consumer_invite_withdrawal (user_id,amount,status,transfer_no,prior_task_count) VALUES (?,?,'processing',?,?)",
+                    userId, amount, transferNo, taskCount);
             jdbc.update("UPDATE consumer_invite_cash_account SET balance=balance-?,total_withdrawn=total_withdrawn+?,task_count=0 WHERE user_id=?",
                     amount, amount, userId);
             return new WithdrawalDraft(transferNo, amount, taskCount, balance.subtract(amount));
@@ -164,6 +166,52 @@ public class ConsumerInviteCashService {
         }
     }
 
+    /**
+     * 应用微信转账的最终结果：成功标记已到账；失败则回滚余额与任务次数。
+     * 只处理 processing 状态，天然幂等。
+     */
+    public void applyTransferResult(String outBillNo, String state, String transferBillNo) {
+        if (blank(outBillNo)) return;
+        List<Map<String, Object>> rows = jdbc.queryForList(
+                "SELECT id,user_id userId,amount,prior_task_count priorTaskCount,status FROM consumer_invite_withdrawal WHERE transfer_no=?", outBillNo);
+        if (rows.isEmpty()) return;
+        Map<String, Object> row = rows.get(0);
+        if (!"processing".equals(String.valueOf(row.get("status")))) return;
+        long id = ((Number) row.get("id")).longValue();
+        long userId = ((Number) row.get("userId")).longValue();
+        BigDecimal amount = decimal(row.get("amount"));
+        int priorTaskCount = intValue(row.get("priorTaskCount"));
+
+        if ("SUCCESS".equals(state)) {
+            jdbc.update("UPDATE consumer_invite_withdrawal SET status='approved',transfer_bill_no=COALESCE(NULLIF(?,''),transfer_bill_no),reviewed_at=NOW() WHERE id=?",
+                    nullToEmpty(transferBillNo), id);
+        } else if ("FAIL".equals(state) || "CANCELING".equals(state)) {
+            transactions.execute(status -> {
+                jdbc.update("UPDATE consumer_invite_cash_account SET balance=balance+?,total_withdrawn=total_withdrawn-?,task_count=? WHERE user_id=?",
+                        amount, amount, priorTaskCount, userId);
+                jdbc.update("UPDATE consumer_invite_withdrawal SET status='rejected',reviewed_at=NOW() WHERE id=?", id);
+                return null;
+            });
+        }
+    }
+
+    /** 定时兜底：查询仍在 processing 的提现单，用微信查询接口确认最终状态。 */
+    @Scheduled(fixedDelay = 60000, initialDelay = 60000)
+    public void reconcilePendingWithdrawals() {
+        if (!wechatTransfer.enabled()) return;
+        List<Map<String, Object>> pending = jdbc.queryForList(
+                "SELECT transfer_no transferNo FROM consumer_invite_withdrawal WHERE status='processing' AND created_at < DATE_SUB(NOW(), INTERVAL 1 MINUTE) LIMIT 50");
+        for (Map<String, Object> row : pending) {
+            String transferNo = String.valueOf(row.get("transferNo"));
+            try {
+                WechatTransferService.TransferResult result = wechatTransfer.queryTransfer(transferNo);
+                applyTransferResult(transferNo, result.state(), result.transferBillNo());
+            } catch (RuntimeException ignored) {
+                // 微信未开通或网络抖动时静默跳过，下次定时再试。
+            }
+        }
+    }
+
     private static String newTransferNo() {
         return "INV" + System.currentTimeMillis() + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
     }
@@ -175,6 +223,10 @@ public class ConsumerInviteCashService {
                 "SELECT COUNT(*) FROM consumer_invite_withdrawal WHERE user_id=? AND DATE(created_at)=CURDATE() AND status<>'rejected'", Integer.class, userId);
         return count == null ? 0 : count;
     }
+
+    private static boolean blank(String value) { return value == null || value.isBlank(); }
+
+    private static String nullToEmpty(String value) { return value == null ? "" : value; }
 
     private static BigDecimal decimal(Object value) {
         return value == null ? BigDecimal.ZERO : new BigDecimal(String.valueOf(value));
