@@ -20,7 +20,7 @@
 
     <view class="section">
       <view class="section-head"><text>现金提现</text><text>{{ taskCount }}/12 任务 · 每日1次</text></view>
-      <text class="desc">余额≥20元 且 累计积分任务≥12次 可提现；每次提取余额的30%，提现后任务次数清零（不消耗积分）。</text>
+      <text class="desc">余额≥20元 且 累计积分任务≥12次 可提现；每次提取余额的30%，免审核直接到账微信零钱，提现后任务次数清零（不消耗积分）。</text>
       <view class="withdraw-row">
         <view class="withdraw-copy"><text class="w-amount">可提 ¥{{ withdrawable }}</text><text class="w-meta">已提现 ¥{{ totalWithdrawn }} · 累计返佣 ¥{{ totalEarned }}</text></view>
         <button class="claim" @tap="onWithdraw">申请提现</button>
@@ -40,7 +40,7 @@
         <text class="modal-line">累计积分任务完成 ≥ 12 次</text>
         <text class="modal-line check">✓ 每次可提取当前收益余额的30%</text>
         <text class="modal-line check">✓ 提现仅清零累计任务次数，不消耗积分</text>
-        <text class="modal-line">每日仅可申请提现1次，审核时效1-3个工作日</text>
+        <text class="modal-line">每日仅可申请提现1次，免审核，直接到账微信零钱</text>
         <button class="modal-btn" @tap="showNotice = false">我知道了</button>
       </view>
     </view>
@@ -69,7 +69,7 @@ const taskCount = ref(0)
 const withdrawable = ref(0)
 
 function toast(title: string) { uni.showToast({ title, icon: 'none' }) }
-function statusLabel(status: string) { return ({ pending: '审核中', approved: '已打款', rejected: '已驳回' } as Record<string, string>)[status] || status }
+function statusLabel(status: string) { return ({ processing: '打款中', approved: '已到账', rejected: '已退回', pending: '处理中' } as Record<string, string>)[status] || status }
 
 function fillAccount() {
   const a = account.value || {}
@@ -155,7 +155,7 @@ function onWithdraw() {
   if (!account.value.canWithdraw) { showNotice.value = true; return }
   uni.showModal({
     title: '提现确认',
-    content: `本次可提现 ¥${withdrawable.value.toFixed(2)}（余额30%），提现后任务次数清零。`,
+    content: `本次可提现 ¥${withdrawable.value.toFixed(2)}（余额30%），将直接转入微信零钱，提现后任务次数清零。`,
     confirmText: '确认提现',
     success: async result => {
       if (!result.confirm) return

@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
 
 /**
  * 好友邀新现金奖励：邀请现金收益账户、消费返佣、提现、任务计数。
@@ -31,10 +33,13 @@ public class ConsumerInviteCashService {
 
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
+    private final WechatTransferService wechatTransfer;
 
-    public ConsumerInviteCashService(JdbcTemplate jdbc, PlatformTransactionManager transactionManager) {
+    public ConsumerInviteCashService(JdbcTemplate jdbc, PlatformTransactionManager transactionManager,
+                                     WechatTransferService wechatTransfer) {
         this.jdbc = jdbc;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.wechatTransfer = wechatTransfer;
     }
 
     public void ensureAccount(long userId) {
@@ -113,9 +118,12 @@ public class ConsumerInviteCashService {
                         + "FROM consumer_invite_withdrawal WHERE user_id=? ORDER BY id DESC LIMIT 50", userId);
     }
 
-    /** 提现：双条件校验 + 30%额度 + 清任务次数 + 每日1次。 */
+    /**
+     * 提现：双条件校验 + 30%额度 + 清任务次数 + 每日1次。
+     * 免审核——直接调用微信「商家转账到零钱」，失败则自动回滚余额与任务次数。
+     */
     public Map<String, Object> withdraw(long userId) {
-        return transactions.execute(status -> {
+        WithdrawalDraft draft = Objects.requireNonNull(transactions.execute(status -> {
             ensureAccount(userId);
             Map<String, Object> row = jdbc.queryForMap(
                     "SELECT balance,task_count taskCount FROM consumer_invite_cash_account WHERE user_id=? FOR UPDATE", userId);
@@ -126,20 +134,45 @@ public class ConsumerInviteCashService {
             if (taskCount < MIN_TASK_COUNT) throw new IllegalStateException("累计积分任务完成不足12次，暂不能提现");
             BigDecimal amount = balance.multiply(WITHDRAW_RATE).setScale(2, RoundingMode.DOWN);
             if (amount.signum() <= 0) throw new IllegalStateException("当前可提现金额为0");
-            jdbc.update("INSERT INTO consumer_invite_withdrawal (user_id,amount,status) VALUES (?,?,'pending')", userId, amount);
+            String transferNo = newTransferNo();
+            jdbc.update("INSERT INTO consumer_invite_withdrawal (user_id,amount,status,transfer_no) VALUES (?,?,'processing',?)", userId, amount, transferNo);
             jdbc.update("UPDATE consumer_invite_cash_account SET balance=balance-?,total_withdrawn=total_withdrawn+?,task_count=0 WHERE user_id=?",
                     amount, amount, userId);
+            return new WithdrawalDraft(transferNo, amount, taskCount, balance.subtract(amount));
+        }));
+
+        try {
+            long amountFen = draft.amount().movePointRight(2).longValueExact();
+            WechatTransferService.TransferResult result = wechatTransfer.transfer(userId, amountFen, draft.transferNo(), "邀请返现提现");
+            String finalStatus = "SUCCESS".equals(result.state()) ? "approved" : "processing";
+            jdbc.update("UPDATE consumer_invite_withdrawal SET status=?,transfer_bill_no=? WHERE transfer_no=?",
+                    finalStatus, result.transferBillNo(), draft.transferNo());
             Map<String, Object> out = new LinkedHashMap<>();
-            out.put("amount", amount);
-            out.put("remainingBalance", balance.subtract(amount));
-            out.put("message", "提现申请已提交，审核通过后安排打款（1-3个工作日）");
+            out.put("amount", draft.amount());
+            out.put("remainingBalance", draft.remainingBalance());
+            out.put("status", finalStatus);
+            out.put("message", "提现成功，款项将转入微信零钱");
             return out;
-        });
+        } catch (RuntimeException error) {
+            transactions.execute(status -> {
+                jdbc.update("UPDATE consumer_invite_cash_account SET balance=balance+?,total_withdrawn=total_withdrawn-?,task_count=? WHERE user_id=?",
+                        draft.amount(), draft.amount(), draft.priorTaskCount(), userId);
+                jdbc.update("UPDATE consumer_invite_withdrawal SET status='rejected' WHERE transfer_no=?", draft.transferNo());
+                return null;
+            });
+            throw new IllegalStateException(error.getMessage() == null ? "提现失败，请稍后重试" : error.getMessage());
+        }
     }
+
+    private static String newTransferNo() {
+        return "INV" + System.currentTimeMillis() + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
+    }
+
+    private record WithdrawalDraft(String transferNo, BigDecimal amount, int priorTaskCount, BigDecimal remainingBalance) {}
 
     private int withdrawnToday(long userId) {
         Integer count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM consumer_invite_withdrawal WHERE user_id=? AND DATE(created_at)=CURDATE()", Integer.class, userId);
+                "SELECT COUNT(*) FROM consumer_invite_withdrawal WHERE user_id=? AND DATE(created_at)=CURDATE() AND status<>'rejected'", Integer.class, userId);
         return count == null ? 0 : count;
     }
 
