@@ -368,12 +368,14 @@ const holeStyle = computed(() => ({
   height: `${targetRect.value.height}px`,
 }))
 
+const rpx2px = (v: number) => (v * windowWidth) / 750
+
 const bubbleStyle = computed(() => {
   const r = targetRect.value
   const gap = 18
-  const bubbleW = 300
+  const bubbleW = Math.min(rpx2px(600), windowWidth - rpx2px(48))
   const cx = r.left + r.width / 2
-  const left = Math.max(12, Math.min(cx - bubbleW / 2, windowWidth - bubbleW - 12))
+  const left = Math.max(rpx2px(24), Math.min(cx - bubbleW / 2, windowWidth - bubbleW - rpx2px(24)))
   return bubbleBelow.value
     ? { top: `${r.top + r.height + gap}px`, left: `${left}px` }
     : { bottom: `${windowHeight - r.top + gap}px`, left: `${left}px` }
@@ -385,9 +387,23 @@ function locateStep() {
   uni.createSelectorQuery().select(step.selector).boundingClientRect(rect => {
     const info = Array.isArray(rect) ? rect[0] : rect
     if (!info || !info.width) { nextOnboarding(); return }
-    targetRect.value = { top: info.top ?? 0, left: info.left ?? 0, width: info.width ?? 0, height: info.height ?? 0 }
-    bubbleBelow.value = step.below
+    const r = { top: info.top ?? 0, left: info.left ?? 0, width: info.width ?? 0, height: info.height ?? 0 }
+    targetRect.value = r
+    bubbleBelow.value = resolveBubbleBelow(r, step.below)
   }).exec()
+}
+
+// 优先按步骤指定的方向，放不下时自动翻转到另一侧，避免气泡被屏幕边缘裁切。
+function resolveBubbleBelow(r: { top: number; height: number }, preferBelow: boolean) {
+  const gap = 18
+  const estimatedH = 240
+  const canBelow = r.top + r.height + gap + estimatedH <= windowHeight
+  const canAbove = r.top - gap - estimatedH >= 0
+  if (preferBelow && canBelow) return true
+  if (!preferBelow && canAbove) return false
+  if (canBelow) return true
+  if (canAbove) return false
+  return preferBelow
 }
 
 function finishOnboarding() {
@@ -447,7 +463,7 @@ onShow(() => {
 <style scoped>
 .spotlight-mask{position:fixed;inset:0;z-index:999}
 .spotlight-hole{position:fixed;z-index:1000;border-radius:14rpx;box-shadow:0 0 0 9999px rgba(15,28,22,.74);transition:all .28s ease}
-.spotlight-bubble{position:fixed;z-index:1001;display:flex;width:600rpx;flex-direction:column;padding:34rpx 36rpx 30rpx;border-radius:24rpx;background:#fff;box-shadow:0 22rpx 64rpx rgba(0,0,0,.24);transition:all .28s ease}
+.spotlight-bubble{position:fixed;z-index:1001;display:flex;width:600rpx;max-width:calc(100vw - 48rpx);flex-direction:column;padding:34rpx 36rpx 30rpx;border-radius:24rpx;background:#fff;box-shadow:0 22rpx 64rpx rgba(0,0,0,.24);transition:all .28s ease;box-sizing:border-box}
 .spotlight-arrow{position:absolute;top:-12rpx;left:50%;width:28rpx;height:28rpx;background:#fff;transform:translateX(-50%) rotate(45deg)}
 .spotlight-bubble.above .spotlight-arrow{top:auto;bottom:-12rpx}
 .spotlight-step{color:#8a958f;font-size:20rpx}
