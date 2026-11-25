@@ -75,7 +75,32 @@
       </view>
     </view>
 
-    <view v-if="showInvitePopup" class="invite-popup-mask" @tap="showInvitePopup = false">
+    <view v-if="showSignupPopup" class="invite-popup-mask" @tap="closeSignupPopup">
+      <view class="invite-popup" @tap.stop>
+        <text class="invite-popup-title">每日签到领积分</text>
+        <text class="invite-popup-line">每日签到 +240 积分</text>
+        <text class="invite-popup-line">连续满 7 天额外奖励 500 积分</text>
+        <text class="invite-popup-note">※赠送积分 30 天内有效，快过期时会提醒你</text>
+        <view v-if="signupReward === null" class="invite-popup-primary" @tap="doSignup">立即签到</view>
+        <template v-else>
+          <text class="signup-success">恭喜你获得 {{ signupReward }} 积分</text>
+          <view class="invite-popup-primary" @tap="closeSignupPopup">知道啦</view>
+        </template>
+      </view>
+    </view>
+
+    <view v-if="showCollectPopup" class="invite-popup-mask" @tap="closeCollectPopup">
+      <view class="invite-popup" @tap.stop>
+        <text class="invite-popup-title">文物文创设计有奖征集</text>
+        <text class="invite-popup-line">依托博物馆文物原型，创作文创作品</text>
+        <text class="invite-popup-line">入选即可洽谈量产发售 + 收益分润</text>
+        <text class="invite-popup-line">期待你的创意设计！</text>
+        <view class="invite-popup-primary" @tap="openCollectTasks">立即参与</view>
+        <text class="invite-popup-detail" @tap="closeCollectPopup">关闭弹窗</text>
+      </view>
+    </view>
+
+    <view v-if="showInvitePopup" class="invite-popup-mask" @tap="closeInvitePopup">
       <view class="invite-popup" @tap.stop>
         <text class="invite-popup-title">✨邀请好友，躺赚现金返佣✨</text>
         <text class="invite-popup-line">专属邀请海报一键生成转发</text>
@@ -84,6 +109,15 @@
         <text class="invite-popup-note">※只算一级邀请，好友再邀请别人，奖励归好友</text>
         <view class="invite-popup-primary" @tap="openInvitePoster">立即参与</view>
         <text class="invite-popup-detail" @tap="openInviteRules">了解详情</text>
+      </view>
+    </view>
+
+    <view v-if="showExpiringPopup" class="invite-popup-mask" @tap="closeExpiringPopup">
+      <view class="invite-popup" @tap.stop>
+        <text class="invite-popup-title">积分即将过期</text>
+        <text class="invite-popup-line">你有 {{ expiringAmount }} 积分将在 3 天内过期</text>
+        <text class="invite-popup-line">请尽快使用，过期后将自动失效</text>
+        <view class="invite-popup-primary" @tap="closeExpiringPopup">知道了</view>
       </view>
     </view>
   </view>
@@ -95,7 +129,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { deleteConversation, getAssetPreviewAccess, getAssets, getConversations, getCredits, getProductionRequests, type ConversationSession } from '../../api/creative'
 import { apiUrl } from '../../api/client'
 import { getCommercialRequests } from '../../api/commercial'
-import { getActivityOverview, getBountyTasks } from '../../api/activities'
+import { checkinToday, getActivityOverview, getBountyTasks } from '../../api/activities'
 import { getSession, requireSession } from '../../utils/session'
 
 const user = ref(getSession()?.user)
@@ -346,6 +380,12 @@ async function promptDailyQuiz() {
 const ONBOARDING_KEY = 'smart_pig_onboarded_v1'
 const showOnboarding = ref(false)
 const showInvitePopup = ref(false)
+const showSignupPopup = ref(false)
+const showCollectPopup = ref(false)
+const showExpiringPopup = ref(false)
+const signupReward = ref<number | null>(null)
+const expiringAmount = ref(0)
+let popupQueue: string[] = []
 const onboardingStep = ref(0)
 const targetRect = ref({ top: 0, left: 0, width: 0, height: 0 })
 const bubbleBelow = ref(true)
@@ -409,7 +449,7 @@ function resolveBubbleBelow(r: { top: number; height: number }, preferBelow: boo
 function finishOnboarding() {
   showOnboarding.value = false
   uni.setStorageSync(ONBOARDING_KEY, 1)
-  maybeShowInvitePopup()
+  void buildPopupQueue()
 }
 function nextOnboarding() {
   if (onboardingStep.value >= onboardingSteps.length - 1) { finishOnboarding(); return }
@@ -424,17 +464,80 @@ function skipOnboarding() { finishOnboarding() }
 function openInvitePoster() {
   showInvitePopup.value = false
   uni.navigateTo({ url: '/pages/invite-cash/index' })
+  showNextPopup()
 }
 function openInviteRules() {
   showInvitePopup.value = false
   uni.navigateTo({ url: '/pages/invite-cash/rules' })
+  showNextPopup()
 }
-function maybeShowInvitePopup() {
-  const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' })
-  const marker = `smart_pig_invite_cash_popup_${today}`
-  if (uni.getStorageSync(marker)) return
-  uni.setStorageSync(marker, 1)
-  showInvitePopup.value = true
+
+const todayKey = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' })
+
+function closeSignupPopup() {
+  showSignupPopup.value = false
+  showNextPopup()
+}
+function closeCollectPopup() {
+  showCollectPopup.value = false
+  showNextPopup()
+}
+function closeExpiringPopup() {
+  showExpiringPopup.value = false
+  showNextPopup()
+}
+function closeInvitePopup() {
+  showInvitePopup.value = false
+  showNextPopup()
+}
+function openCollectTasks() {
+  showCollectPopup.value = false
+  uni.navigateTo({ url: '/pages/activities/index?tab=tasks' })
+  showNextPopup()
+}
+
+async function doSignup() {
+  if (signupReward.value !== null) return
+  try {
+    const result = await checkinToday()
+    signupReward.value = Number(result?.points) || 240
+  } catch (e: any) {
+    uni.showToast({ title: e?.message || '签到失败，请稍后再试', icon: 'none' })
+  }
+}
+
+function showNextPopup() {
+  const next = popupQueue.shift()
+  if (next === 'signup') {
+    showSignupPopup.value = true
+  } else if (next === 'collect') {
+    uni.setStorageSync(`smart_pig_collect_popup_${todayKey()}`, 1)
+    showCollectPopup.value = true
+  } else if (next === 'invite') {
+    uni.setStorageSync(`smart_pig_invite_cash_popup_${todayKey()}`, 1)
+    showInvitePopup.value = true
+  } else if (next === 'expiring') {
+    showExpiringPopup.value = true
+  }
+}
+
+async function buildPopupQueue() {
+  popupQueue = []
+  let checkedIn = true
+  let expiring = 0
+  try {
+    const overview = await getActivityOverview()
+    checkedIn = !!overview?.checkin?.checkedIn
+    expiring = Number(overview?.pointsExpiring?.expiringAmount) || 0
+  } catch { /* 获取失败不弹签到，避免打扰 */ }
+  if (!checkedIn) popupQueue.push('signup')
+  if (!uni.getStorageSync(`smart_pig_collect_popup_${todayKey()}`)) popupQueue.push('collect')
+  if (!uni.getStorageSync(`smart_pig_invite_cash_popup_${todayKey()}`)) popupQueue.push('invite')
+  if (expiring > 0) {
+    expiringAmount.value = expiring
+    popupQueue.push('expiring')
+  }
+  showNextPopup()
 }
 
 onShow(() => {
@@ -444,7 +547,7 @@ onShow(() => {
     onboardingStep.value = 0
     setTimeout(() => { showOnboarding.value = true; locateStep() }, 300)
   } else if (user.value) {
-    maybeShowInvitePopup()
+    void buildPopupQueue()
   }
   if (user.value) { void refreshHome(); void promptDailyQuiz() }
   else {
@@ -481,6 +584,7 @@ onShow(() => {
 .invite-popup-note{margin-top:14rpx;color:#b8842f;font-size:20rpx;text-align:center}
 .invite-popup-primary{display:flex;align-items:center;justify-content:center;width:380rpx;height:88rpx;margin-top:30rpx;border-radius:44rpx;background:#087f6c;color:#fff;font-size:28rpx;font-weight:800}
 .invite-popup-detail{margin-top:18rpx;color:#8a948e;font-size:22rpx;text-decoration:underline}
+.signup-success{margin-top:26rpx;color:#b8842f;font-size:28rpx;font-weight:700;text-align:center}
 </style>
 
 <style scoped lang="scss">
@@ -543,7 +647,7 @@ onShow(() => {
   height: 130rpx;
   overflow: hidden;
   border-radius: 15rpx;
-  background: #e7f4ef;
+  background: transparent;
 }
 
 .home-campaign-art {

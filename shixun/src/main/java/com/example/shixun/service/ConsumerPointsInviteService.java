@@ -31,6 +31,8 @@ public class ConsumerPointsInviteService {
     public static final int INVITEE_POINTS = 200;
     /** 单个账号最多成功绑定的被邀请好友数量上限。 */
     public static final int MAX_INVITEES = 200;
+    /** 单个账号每日最多成功绑定的被邀请好友数量上限。 */
+    public static final int DAILY_MAX_INVITEES = 5;
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int CODE_LENGTH = 8;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -105,6 +107,9 @@ public class ConsumerPointsInviteService {
                 Integer inviteeCount = jdbc.queryForObject(
                         "SELECT COUNT(*) FROM consumer_points_invite_record WHERE inviter_id=?", Integer.class, inviterId);
                 if (inviteeCount != null && inviteeCount >= MAX_INVITEES) return false;
+                Integer todayInvites = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM consumer_points_invite_record WHERE inviter_id=? AND DATE(created_at)=CURDATE()", Integer.class, inviterId);
+                if (todayInvites != null && todayInvites >= DAILY_MAX_INVITEES) return false;
                 // 老用户注销后一周内重新注册，不计为有效邀请（不建立邀请关系、不发放奖励）。
                 if (isRecentlyDeletedUser(phone, openid)) return false;
                 try {

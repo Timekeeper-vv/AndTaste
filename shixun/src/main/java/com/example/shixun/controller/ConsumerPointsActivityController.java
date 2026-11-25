@@ -34,7 +34,7 @@ public class ConsumerPointsActivityController {
     private static final int USAGE_DAILY_POINT_CAP = 1000;
     private static final int USAGE_DAILY_SECOND_CAP = USAGE_DAILY_POINT_CAP / USAGE_POINTS_PER_MINUTE * 60;
     private static final int USAGE_MAX_SECONDS_PER_CALL = 60;
-    /** 分享朋友圈：每次 80 积分，每日一次。 */
+    /** 分享朋友圈：每次 80 积分，每日最多 5 次。 */
     private static final int SHARE_POINTS = 80;
     /** 悬赏入选作品默认销售分成比例(%)。 */
     private static final BigDecimal DEFAULT_REVENUE_SHARE_RATE = new BigDecimal("10.00");
@@ -68,6 +68,7 @@ public class ConsumerPointsActivityController {
         out.put("invite", invites.stats(userId));
         out.put("inviteCash", inviteCash.account(userId));
         out.put("creditAccount", account(userId));
+        out.put("pointsExpiring", rewards.expiringSoon(userId));
         out.put("tasks", jdbc.queryForList("SELECT campaign_key campaignKey,title,brief,deadline,reward_amount rewardAmount,status FROM consumer_bounty_task WHERE status='active' AND (deadline IS NULL OR deadline>=?) ORDER BY id DESC", today));
         return out;
     }
@@ -337,19 +338,17 @@ public class ConsumerPointsActivityController {
         if (channel.length() > 20) throw new IllegalArgumentException("分享渠道无效");
         String finalChannel = channel;
         return Objects.requireNonNull(transactions.execute(status -> {
+            jdbc.queryForList("SELECT id FROM user WHERE id=? FOR UPDATE", userId);
             Integer claimed = jdbc.queryForObject(
                     "SELECT COUNT(*) FROM consumer_points_share_claim WHERE user_id=? AND claim_date=?", Integer.class, userId, today);
-            if (claimed != null && claimed > 0) throw new IllegalArgumentException("今天已经领取过分享奖励");
-            try {
-                jdbc.update("INSERT INTO consumer_points_share_claim (user_id,claim_date,channel,points) VALUES (?,?,?,?)",
-                        userId, today, finalChannel, SHARE_POINTS);
-            } catch (DataIntegrityViolationException duplicate) {
-                throw new IllegalArgumentException("今天已经领取过分享奖励");
-            }
+            if (claimed != null && claimed >= 5) throw new IllegalArgumentException("今天的分享奖励已领完");
+            jdbc.update("INSERT INTO consumer_points_share_claim (user_id,claim_date,channel,points) VALUES (?,?,?,?)",
+                    userId, today, finalChannel, SHARE_POINTS);
             grantPoints(userId, SHARE_POINTS, "分享朋友圈奖励");
             Map<String, Object> out = new LinkedHashMap<>();
             out.put("date", today.toString());
             out.put("points", SHARE_POINTS);
+            out.put("claimedToday", (claimed == null ? 0 : claimed) + 1);
             out.put("creditAccount", account(userId));
             return out;
         }));
@@ -447,8 +446,11 @@ public class ConsumerPointsActivityController {
     private Map<String, Object> shareState(long userId, LocalDate today) {
         Integer claimed = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM consumer_points_share_claim WHERE user_id=? AND claim_date=?", Integer.class, userId, today);
+        int count = claimed == null ? 0 : claimed;
         Map<String, Object> out = new LinkedHashMap<>();
-        out.put("claimedToday", claimed != null && claimed > 0);
+        out.put("claimedToday", count);
+        out.put("dailyLimit", 5);
+        out.put("remaining", Math.max(0, 5 - count));
         out.put("points", SHARE_POINTS);
         out.put("channel", "timeline");
         return out;
