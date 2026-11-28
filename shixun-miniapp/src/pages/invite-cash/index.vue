@@ -10,6 +10,7 @@
       <canvas canvas-id="posterCanvas" class="poster-canvas" :style="{ width: posterW + 'px', height: posterH + 'px' }"></canvas>
       <image src="/static/ui-design/activity/share-poster.png" mode="widthFix" class="poster-preview" />
     </view>
+    <canvas canvas-id="linkCanvas" class="link-canvas" :style="{ width: linkW + 'px', height: linkH + 'px' }"></canvas>
 
     <view class="share-actions">
       <button class="action save" @tap="savePoster">保存图片</button>
@@ -57,9 +58,12 @@ const account = ref<any>(null)
 const ledger = ref<any[]>([])
 const withdrawals = ref<any[]>([])
 const posterImage = ref('')
+const linkImage = ref('')
 const showNotice = ref(false)
 const posterW = 600
 const posterH = 929
+const linkW = 500
+const linkH = 367
 
 const balance = ref(0)
 const totalEarned = ref(0)
@@ -85,6 +89,7 @@ async function load() {
     account.value = result
     fillAccount()
     drawPoster()
+    drawLink()
   } catch (e: any) { toast(e?.message || '加载失败') }
   try { ledger.value = await getInviteCashLedger() } catch { ledger.value = [] }
   try { withdrawals.value = await getInviteCashWithdrawals() } catch { withdrawals.value = [] }
@@ -100,6 +105,20 @@ function drawPoster() {
       width: W, height: H, destWidth: W, destHeight: H,
       success: res => { posterImage.value = res.tempFilePath },
       fail: () => { posterImage.value = '' },
+    }, instance?.proxy)
+  })
+}
+
+function drawLink() {
+  const ctx = uni.createCanvasContext('linkCanvas', instance?.proxy)
+  const W = linkW, H = linkH
+  ctx.drawImage('/static/ui-design/activity/share-link.png', 0, 0, W, H)
+  ctx.draw(false, () => {
+    uni.canvasToTempFilePath({
+      canvasId: 'linkCanvas',
+      width: W, height: H, destWidth: W, destHeight: H,
+      success: res => { linkImage.value = res.tempFilePath },
+      fail: () => { linkImage.value = '' },
     }, instance?.proxy)
   })
 }
@@ -151,7 +170,7 @@ onShareAppMessage(() => {
   return {
     title: '来之间智造创作文创，注册双方都得积分，好友消费返现金',
     path: `/pages/register/index${code ? `?inviteCode=${encodeURIComponent(code)}` : ''}`,
-    imageUrl: posterImage.value || undefined,
+    imageUrl: linkImage.value || undefined,
   }
 })
 onShareTimeline(() => {
@@ -174,6 +193,7 @@ onLoad(() => {
 .hero{display:flex;flex-direction:column;padding:14rpx 4rpx 24rpx}.eyebrow{color:#498b77;font-size:18rpx;font-weight:800;letter-spacing:2rpx}.title{margin-top:8rpx;font-size:40rpx;font-weight:800}.balance{margin-top:12rpx;color:#b8842f;font-size:24rpx;font-weight:750}
 .poster-wrap{position:relative;overflow:hidden;border-radius:20rpx;background:#e7efe9;box-shadow:0 10rpx 28rpx rgba(32,56,46,.08)}
 .poster-canvas{position:fixed;left:-9999px;top:0}
+.link-canvas{position:fixed;left:-9999px;top:0}
 .poster-preview{display:block;width:100%}
 .poster-placeholder{display:flex;align-items:center;justify-content:center;height:480rpx;color:#8a948e;font-size:24rpx}
 .share-actions{display:grid;grid-template-columns:1fr 1fr;gap:20rpx;margin-top:24rpx}

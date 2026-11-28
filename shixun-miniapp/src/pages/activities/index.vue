@@ -65,6 +65,9 @@
     <view v-if="showPointsReceived" class="points-mask" @tap="showPointsReceived = false">
       <image class="points-image" src="/static/ui-design/activity/activity-points-received.png" mode="widthFix" @tap="showPointsReceived = false" />
     </view>
+    <view v-if="showSignupSuccess" class="points-mask" @tap="showSignupSuccess = false">
+      <image class="points-image" src="/static/ui-design/activity/activity-signup-success.png" mode="widthFix" @tap="showSignupSuccess = false" />
+    </view>
   </view>
 </template>
 
@@ -104,6 +107,7 @@ const busy = ref(false)
 const locked = ref(false)
 const countdown = ref(0)
 const showPointsReceived = ref(false)
+const showSignupSuccess = ref(false)
 let timer: ReturnType<typeof setInterval> | null = null
 
 function toast(title: string) { uni.showToast({ title, icon: 'none' }) }
@@ -134,7 +138,7 @@ async function run<T>(action: () => Promise<T>) {
   finally { busy.value = false; await load() }
 }
 
-async function doCheckin() { await run(async () => { const result = await checkinToday(); toast(`签到成功，获得 ${result.points} 积分`) }) }
+async function doCheckin() { await run(async () => { await checkinToday(); showSignupSuccess.value = true }) }
 async function claimShare() {
   await run(async () => {
     const result = await claimShareReward('timeline')
