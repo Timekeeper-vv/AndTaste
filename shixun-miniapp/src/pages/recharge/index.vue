@@ -13,7 +13,7 @@
     <view class="section">
       <text class="label">选择充值套餐</text>
       <view v-for="pkg in packages" :key="pkg.code" class="pkg" :class="{ selected: selected?.code === pkg.code }" @tap="selectPackage(pkg)">
-        <view class="pkg-details"><text class="pkg-name">{{ pkg.name }}</text><text class="pkg-breakdown">{{ pkg.baseCredits }} 基础积分 + {{ pkg.bonusCredits }} 赠送积分</text><text class="pkg-credit">到账 {{ pkg.credits }} 积分 · 约可生成 {{ pkg.estimatedFlatImages }} 张平面图</text></view>
+        <view class="pkg-details"><text class="pkg-name">{{ pkg.name }}</text><text class="pkg-breakdown">{{ pkg.baseCredits }} 基础积分 + {{ pkg.bonusCredits }} 赠送积分</text><text class="pkg-credit">到账 {{ pkg.credits }} 积分</text></view>
         <text class="price">¥{{ packageAmount(pkg) }}</text>
       </view>
       <view v-if="!catalogReady" class="catalog-warning">
