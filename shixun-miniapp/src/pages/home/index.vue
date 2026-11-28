@@ -5,24 +5,21 @@
     <scroll-view scroll-y class="page-scroll" :show-scrollbar="false">
       <view class="content">
         <swiper class="hero-swiper" circular autoplay :interval="4000" :duration="450" indicator-dots indicator-active-color="#d2a75d" indicator-color="rgba(255,255,255,.35)">
-          <swiper-item>
-            <view class="hero">
-              <image src="/static/ui-design/home-gift.jpg" mode="aspectFill" class="hero-gift" />
-              <view class="hero-copy">
-                <text class="hero-kicker">完成首次 AI 创作</text>
-                <text class="hero-title">创作有礼</text>
-                <text class="hero-description">新用户赠 240 分：可生成 2 张平面图</text>
-                <view class="hero-link" @tap="startConversation"><text>用对话开始</text><text>›</text></view>
-              </view>
-            </view>
+          <swiper-item @tap="openBounty">
+            <image class="banner-img" src="/static/ui-design/activity/banner-museum.png" mode="aspectFill" />
+          </swiper-item>
+          <swiper-item @tap="openActivities">
+            <image class="banner-img" src="/static/ui-design/activity/banner-task.png" mode="aspectFill" />
+          </swiper-item>
+          <swiper-item @tap="openInviteCash">
+            <image class="banner-img" src="/static/ui-design/activity/banner-invite.png" mode="aspectFill" />
           </swiper-item>
           <swiper-item>
-            <view class="hero quiz-hero" @tap="openQuiz">
-              <view class="hero-copy">
-                <text class="hero-kicker">POINTS QUIZ</text>
-                <text class="hero-title">答题赚积分</text>
-                <text class="hero-description">答对 7 题领 100 积分 · 每日 3 轮</text>
-                <view class="hero-link"><text>去答题</text><text>›</text></view>
+            <view class="hero video-hero">
+              <view class="video-placeholder">
+                <view class="video-play"><text>▶</text></view>
+                <text class="video-title">宣传视频</text>
+                <text class="video-note">内容待提供</text>
               </view>
             </view>
           </swiper-item>
@@ -56,6 +53,10 @@
       </view>
     </scroll-view>
 
+    <view class="bounty-float" @tap="openBounty">
+      <image class="bounty-float-img" src="/static/ui-design/activity/bounty-badge.png" mode="aspectFit" />
+    </view>
+
     <view class="bottom-nav"><view class="nav-item active" @tap="refreshHome"><text class="nav-icon">⌂</text><text>首页</text></view><view class="nav-item works-tab" @tap="openWorks"><text class="nav-icon">▣</text><text>作品</text></view><view class="nav-item" @tap="openProfile"><text class="nav-icon">♙</text><text>我的</text></view></view>
 
     <view v-if="showOnboarding" class="spotlight-mask">
@@ -76,40 +77,22 @@
     </view>
 
     <view v-if="showSignupPopup" class="invite-popup-mask" @tap="closeSignupPopup">
-      <view class="invite-popup" @tap.stop>
+      <view v-if="signupReward === null" class="invite-popup" @tap.stop>
         <text class="invite-popup-title">每日签到领积分</text>
         <text class="invite-popup-line">每日签到 +240 积分</text>
         <text class="invite-popup-line">连续满 7 天额外奖励 500 积分</text>
         <text class="invite-popup-note">※赠送积分 30 天内有效，快过期时会提醒你</text>
-        <view v-if="signupReward === null" class="invite-popup-primary" @tap="doSignup">立即签到</view>
-        <template v-else>
-          <text class="signup-success">恭喜你获得 {{ signupReward }} 积分</text>
-          <view class="invite-popup-primary" @tap="closeSignupPopup">知道啦</view>
-        </template>
+        <view class="invite-popup-primary" @tap="doSignup">立即签到</view>
       </view>
+      <image v-else class="popup-image" src="/static/ui-design/activity/activity-signup-calendar.png" mode="widthFix" @tap="closeSignupPopup" />
     </view>
 
     <view v-if="showCollectPopup" class="invite-popup-mask" @tap="closeCollectPopup">
-      <view class="invite-popup" @tap.stop>
-        <text class="invite-popup-title">文物文创设计有奖征集</text>
-        <text class="invite-popup-line">依托博物馆文物原型，创作文创作品</text>
-        <text class="invite-popup-line">入选即可洽谈量产发售 + 收益分润</text>
-        <text class="invite-popup-line">期待你的创意设计！</text>
-        <view class="invite-popup-primary" @tap="openCollectTasks">立即参与</view>
-        <text class="invite-popup-detail" @tap="closeCollectPopup">关闭弹窗</text>
-      </view>
+      <image class="popup-image" src="/static/ui-design/activity/activity-collect-popup.png" mode="widthFix" @tap="openCollectTasks" />
     </view>
 
     <view v-if="showInvitePopup" class="invite-popup-mask" @tap="closeInvitePopup">
-      <view class="invite-popup" @tap.stop>
-        <text class="invite-popup-title">✨邀请好友，躺赚现金返佣✨</text>
-        <text class="invite-popup-line">专属邀请海报一键生成转发</text>
-        <text class="invite-popup-line">每一位直邀好友均有积分奖励，好友消费更可获得消费金额 1% 现金！</text>
-        <text class="invite-popup-line">现金每日提现，且不消耗积分！</text>
-        <text class="invite-popup-note">※只算一级邀请，好友再邀请别人，奖励归好友</text>
-        <view class="invite-popup-primary" @tap="openInvitePoster">立即参与</view>
-        <text class="invite-popup-detail" @tap="openInviteRules">了解详情</text>
-      </view>
+      <image class="popup-image" src="/static/ui-design/activity/activity-invite-popup.png" mode="widthFix" @tap="openInvitePoster" />
     </view>
 
     <view v-if="showExpiringPopup" class="invite-popup-mask" @tap="closeExpiringPopup">
@@ -278,6 +261,16 @@ function openProfile() {
 function openQuiz() {
   if (!requireSession()) return
   go('/pages/activities/index?tab=quiz')
+}
+
+function openActivities() {
+  if (!requireSession()) return
+  go('/pages/activities/index')
+}
+
+function openInviteCash() {
+  if (!requireSession()) return
+  go('/pages/invite-cash/index')
 }
 
 function changeContext() {
@@ -585,6 +578,11 @@ onShow(() => {
 .invite-popup-primary{display:flex;align-items:center;justify-content:center;width:380rpx;height:88rpx;margin-top:30rpx;border-radius:44rpx;background:#087f6c;color:#fff;font-size:28rpx;font-weight:800}
 .invite-popup-detail{margin-top:18rpx;color:#8a948e;font-size:22rpx;text-decoration:underline}
 .signup-success{margin-top:26rpx;color:#b8842f;font-size:28rpx;font-weight:700;text-align:center}
+.video-hero{display:flex;align-items:center;justify-content:center;background:linear-gradient(120deg,#1c2b3a,#31465a 60%,#465e74)}
+.video-placeholder{display:flex;flex-direction:column;align-items:center}
+.video-play{display:grid;place-items:center;width:88rpx;height:88rpx;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:38rpx;line-height:1}
+.video-title{margin-top:18rpx;color:#fffdf8;font-size:30rpx;font-weight:750}
+.video-note{margin-top:8rpx;color:rgba(255,255,255,.55);font-size:20rpx}
 </style>
 
 <style scoped lang="scss">
@@ -765,5 +763,48 @@ onShow(() => {
   top: 19%;
   left: 5.5%;
   color: #ffd358;
+}
+</style>
+
+<style scoped lang="scss">
+.banner-img {
+  display: block;
+  width: 100%;
+  height: 380rpx;
+  border-radius: 23rpx;
+}
+.hero-swiper {
+  height: 380rpx;
+}
+.hero.video-hero {
+  height: 380rpx;
+  border-radius: 23rpx;
+}
+.popup-image {
+  display: block;
+  width: 520rpx;
+  max-width: 84vw;
+  border-radius: 28rpx;
+  background: #fff;
+  box-shadow: 0 24rpx 72rpx rgba(0, 0, 0, .28);
+}
+.bounty-float {
+  position: fixed;
+  right: 26rpx;
+  bottom: calc(170rpx + env(safe-area-inset-bottom));
+  z-index: 1200;
+  display: flex;
+  width: 128rpx;
+  height: 128rpx;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 12rpx 32rpx rgba(30, 80, 60, .22);
+}
+.bounty-float-img {
+  width: 100%;
+  height: 100%;
 }
 </style>

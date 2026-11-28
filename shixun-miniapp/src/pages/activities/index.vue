@@ -61,6 +61,10 @@
       <view v-for="rev in revenues" :key="rev.revenueId" class="voucher">销售分成 {{ rev.shareRate }}% · {{ rev.productName }} · 待结算 ¥{{ rev.pendingAmount }} · 已结算 ¥{{ rev.settledAmount }}</view>
     </view>
     <text class="footnote">活动积分按服务器记录为准。使用时长、分享与邀请奖励每日额度于次日 0 点刷新。</text>
+
+    <view v-if="showPointsReceived" class="points-mask" @tap="showPointsReceived = false">
+      <image class="points-image" src="/static/ui-design/activity/activity-points-received.png" mode="widthFix" @tap="showPointsReceived = false" />
+    </view>
   </view>
 </template>
 
@@ -99,6 +103,7 @@ const selected = ref('')
 const busy = ref(false)
 const locked = ref(false)
 const countdown = ref(0)
+const showPointsReceived = ref(false)
 let timer: ReturnType<typeof setInterval> | null = null
 
 function toast(title: string) { uni.showToast({ title, icon: 'none' }) }
@@ -160,7 +165,7 @@ async function submitAnswer() {
       if (timer) clearInterval(timer)
       timer = setInterval(() => { countdown.value -= 1; if (countdown.value <= 0) { locked.value = false; if (timer) clearInterval(timer); timer = null } }, 1000)
       toast('答错了，3秒后可以重新选择')
-    } else if (result.completed) { session.value = null; toast('答题完成，获得 100 积分') }
+    } else if (result.completed) { session.value = null; showPointsReceived.value = true }
     else { session.value = { ...session.value, currentPosition: result.position - 1, question: result.question }; toast('回答正确') }
   })
 }
@@ -217,4 +222,6 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 .invite-card>view{display:flex;flex-direction:column;gap:8rpx}
 .invite-code{color:#177b68;font-size:34rpx;font-weight:800;letter-spacing:3rpx}
 .invite-meta{color:#718b7e;font-size:19rpx}
+.points-mask{position:fixed;inset:0;z-index:1300;display:flex;align-items:center;justify-content:center;padding:0 60rpx;background:rgba(15,28,22,.55)}
+.points-image{display:block;width:520rpx;max-width:84vw;border-radius:28rpx;background:#fff;box-shadow:0 24rpx 72rpx rgba(0,0,0,.28)}
 </style>

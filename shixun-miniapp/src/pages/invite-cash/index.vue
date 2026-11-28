@@ -8,8 +8,7 @@
 
     <view class="poster-wrap">
       <canvas canvas-id="posterCanvas" class="poster-canvas" :style="{ width: posterW + 'px', height: posterH + 'px' }"></canvas>
-      <image v-if="posterImage" :src="posterImage" mode="widthFix" class="poster-preview" />
-      <view v-else class="poster-placeholder">海报生成中…</view>
+      <image src="/static/ui-design/activity/share-poster.png" mode="widthFix" class="poster-preview" />
     </view>
 
     <view class="share-actions">
@@ -60,7 +59,7 @@ const withdrawals = ref<any[]>([])
 const posterImage = ref('')
 const showNotice = ref(false)
 const posterW = 600
-const posterH = 960
+const posterH = 929
 
 const balance = ref(0)
 const totalEarned = ref(0)
@@ -85,40 +84,16 @@ async function load() {
     const result = await getInviteCashAccount()
     account.value = result
     fillAccount()
-    const code = String(result?.invite?.code || '').trim()
-    if (code) drawPoster(code)
+    drawPoster()
   } catch (e: any) { toast(e?.message || '加载失败') }
   try { ledger.value = await getInviteCashLedger() } catch { ledger.value = [] }
   try { withdrawals.value = await getInviteCashWithdrawals() } catch { withdrawals.value = [] }
 }
 
-function drawPoster(code: string) {
+function drawPoster() {
   const ctx = uni.createCanvasContext('posterCanvas', instance?.proxy)
   const W = posterW, H = posterH
-  ctx.setFillStyle('#264d3e')
-  ctx.fillRect(0, 0, W, H)
-  ctx.setFillStyle('rgba(210,167,93,0.20)')
-  ctx.beginPath(); ctx.arc(W / 2, 150, 78, 0, Math.PI * 2); ctx.fill()
-  ctx.setFillStyle('#fffdf8')
-  ctx.setTextAlign('center')
-  ctx.setFontSize(38)
-  ctx.fillText('邀请好友', W / 2, 95)
-  ctx.setFontSize(38)
-  ctx.fillText('躺赚现金返佣', W / 2, 145)
-  ctx.setFillStyle('#fffdf8')
-  ctx.fillRect(70, 200, W - 140, 210)
-  ctx.setFillStyle('#264d3e')
-  ctx.setFontSize(26)
-  ctx.fillText('专属邀请码', W / 2, 240)
-  ctx.setFontSize(80)
-  ctx.fillText(code, W / 2, 350)
-  ctx.setFillStyle('#c9d8cd')
-  ctx.setFontSize(24)
-  ctx.fillText('新用户注册填写邀请码，双方得积分', W / 2, 460)
-  ctx.fillText('好友消费再得实付金额1%现金', W / 2, 495)
-  ctx.setFillStyle('#d2a75d')
-  ctx.setFontSize(28)
-  ctx.fillText('—— 之间智造 ——', W / 2, 900)
+  ctx.drawImage('/static/ui-design/activity/share-poster.png', 0, 0, W, H)
   ctx.draw(false, () => {
     uni.canvasToTempFilePath({
       canvasId: 'posterCanvas',
