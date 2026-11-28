@@ -2,13 +2,7 @@
   <view class="page">
     <view class="hero"><text class="eyebrow">POINTS ACTIVITIES</text><text class="title">积分活动</text><text class="balance">当前积分 {{ balance }}</text></view>
     <view class="tabs"><text v-for="item in tabs" :key="item.key" :class="['tab', activeTab === item.key && 'selected']" @tap="activeTab = item.key">{{ item.label }}</text></view>
-    <view v-if="activeTab === 'checkin'" class="section">
-      <view class="section-head"><text>每日签到</text><text>连续第 {{ checkin?.streakDays || 0 }} 天</text></view>
-      <text class="description">每日签到 +240 积分，连续满 7 天额外奖励 500 积分。</text>
-      <view class="week-grid"><view v-for="day in 7" :key="day" :class="['day', day <= streakWeekProgress && 'done']"><text>第{{ day }}天</text><text>{{ day === 7 ? '+740' : '+240' }}</text></view></view>
-      <button class="primary" :disabled="checkin?.checkedIn || busy" @tap="doCheckin">{{ checkin?.checkedIn ? '今日已签到' : '签到领取 240 积分' }}</button>
-    </view>
-    <view v-else-if="activeTab === 'growth'" class="section">
+    <view v-if="activeTab === 'growth'" class="section">
       <view class="section-head"><text>使用时长</text><text>{{ usage?.minutes || 0 }} 分钟 · 今日 +{{ usage?.points || 0 }} 分</text></view>
       <text class="description">创作、提交、生产、渠道页面每分钟 +{{ usage?.pointsPerMinute || 5 }} 积分，每日上限 {{ usage?.dailyPointCap || 1000 }} 分；离开 3 分钟视为中断。</text>
       <view class="growth-bar"><view class="growth-fill" :style="{ width: usageProgress + '%' }" /></view>
@@ -65,23 +59,18 @@
     <view v-if="showPointsReceived" class="points-mask" @tap="showPointsReceived = false">
       <image class="points-image" src="/static/ui-design/activity/activity-points-received.png" mode="widthFix" @tap="showPointsReceived = false" />
     </view>
-    <view v-if="showSignupSuccess" class="points-mask" @tap="showSignupSuccess = false">
-      <image class="points-image" src="/static/ui-design/activity/activity-signup-success.png" mode="widthFix" @tap="showSignupSuccess = false" />
-    </view>
   </view>
 </template>
 
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue'
 import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
-import { answerQuiz, checkinToday, claimRedPacket, claimShareReward, getActivityOverview, getBountyTasks, getCurrentRedPackets, getMyBountyRevenue, getMyBountySubmissions, getMySampleVouchers, startQuiz, submitBountyTask } from '../../api/activities'
+import { answerQuiz, claimRedPacket, claimShareReward, getActivityOverview, getBountyTasks, getCurrentRedPackets, getMyBountyRevenue, getMyBountySubmissions, getMySampleVouchers, startQuiz, submitBountyTask } from '../../api/activities'
 import { createMultiViewBundle, uploadReference } from '../../api/creative'
 
-const tabs = [{ key: 'checkin', label: '签到' }, { key: 'growth', label: '成长' }, { key: 'redpackets', label: '红包雨' }, { key: 'quiz', label: '答题' }, { key: 'tasks', label: '悬赏令' }]
-const activeTab = ref('checkin')
+const tabs = [{ key: 'growth', label: '成长' }, { key: 'redpackets', label: '红包雨' }, { key: 'quiz', label: '答题' }, { key: 'tasks', label: '悬赏令' }]
+const activeTab = ref('growth')
 const balance = ref(0)
-const checkin = ref<any>({})
-const streakWeekProgress = computed(() => Number(checkin.value?.streakDays || 0) === 0 ? 0 : ((Number(checkin.value.streakDays) - 1) % 7) + 1)
 const usage = ref<any>({})
 const share = ref<any>({})
 const invite = ref<any>({})
@@ -107,7 +96,6 @@ const busy = ref(false)
 const locked = ref(false)
 const countdown = ref(0)
 const showPointsReceived = ref(false)
-const showSignupSuccess = ref(false)
 let timer: ReturnType<typeof setInterval> | null = null
 
 function toast(title: string) { uni.showToast({ title, icon: 'none' }) }
@@ -119,7 +107,6 @@ async function load() {
   try {
     const result = await getActivityOverview()
     balance.value = Number(result?.creditAccount?.balance ?? result?.balance ?? balance.value) || balance.value
-    checkin.value = result?.checkin || {}
     usage.value = result?.usage || {}
     share.value = result?.share || {}
     invite.value = result?.invite || {}
@@ -138,7 +125,6 @@ async function run<T>(action: () => Promise<T>) {
   finally { busy.value = false; await load() }
 }
 
-async function doCheckin() { await run(async () => { await checkinToday(); showSignupSuccess.value = true }) }
 async function claimShare() {
   await run(async () => {
     const result = await claimShareReward('timeline')
@@ -219,7 +205,7 @@ onUnmounted(() => { if (timer) clearInterval(timer) })
 </script>
 
 <style scoped lang="scss">
-.page{min-height:100vh;padding:36rpx 28rpx calc(54rpx + env(safe-area-inset-bottom));box-sizing:border-box;background:#f5f7f4;color:#242a27}.hero{display:flex;flex-direction:column;padding:20rpx 4rpx 28rpx}.eyebrow{color:#498b77;font-size:18rpx;font-weight:800}.title{margin-top:8rpx;font-size:42rpx;font-weight:800}.balance{margin-top:10rpx;color:#5f7f70;font-size:23rpx}.tabs{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8rpx;margin-bottom:20rpx}.tab{padding:16rpx 2rpx;border-radius:12rpx;background:#e8eeea;color:#65736c;font-size:20rpx;text-align:center}.selected{background:#177b68;color:#fff;font-weight:750}.section{padding:26rpx 22rpx;border:1rpx solid #e4eae5;border-radius:18rpx;background:#fff;box-shadow:0 8rpx 24rpx rgba(32,56,46,.05)}.section-head{display:flex;align-items:center;justify-content:space-between;gap:10rpx;font-size:28rpx;font-weight:800}.section-head text:last-child{color:#648477;font-size:19rpx;font-weight:600}.description{display:block;margin-top:14rpx;color:#7d8982;font-size:21rpx;line-height:1.65}.week-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8rpx;margin-top:22rpx}.day{display:flex;min-height:92rpx;flex-direction:column;align-items:center;justify-content:center;gap:7rpx;border-radius:12rpx;background:#f2f5f2;color:#7a8780;font-size:18rpx}.done{background:#dcf1e8;color:#167760}.primary{height:82rpx;margin-top:24rpx;border:0;border-radius:14rpx;background:#087f6c;color:white;font-size:24rpx;font-weight:750;line-height:82rpx}.primary[disabled]{opacity:.55}.primary.cash{background:#b8842f}.event-row{display:flex;align-items:center;justify-content:space-between;gap:14rpx;padding:18rpx 0;border-top:1rpx solid #edf0ed}.event-row:first-of-type{margin-top:18rpx}.event-row view{display:flex;flex-direction:column;gap:7rpx}.event-title{font-size:24rpx;font-weight:750}.event-meta{color:#87928c;font-size:18rpx}.claim{min-width:142rpx;height:64rpx;border-radius:32rpx;background:#e3f4ed;color:#177b68;font-size:20rpx;line-height:64rpx}.claim[disabled]{color:#8c9690;background:#eff1ef}.question-count{display:block;margin:24rpx 0 8rpx;color:#4e8b78;font-size:19rpx}.question{display:block;margin:16rpx 0 22rpx;font-size:27rpx;font-weight:750;line-height:1.55}.option{display:flex;align-items:center;gap:13rpx;margin-top:11rpx;padding:18rpx 14rpx;border:1rpx solid #e3e9e4;border-radius:13rpx;color:#48524c;font-size:21rpx}.option-selected{border-color:#258b74;background:#eef8f3}.option-locked{opacity:.62}.option-letter{display:grid;width:38rpx;height:38rpx;place-items:center;border-radius:50%;background:#e9f0eb;color:#347964;font-weight:800}.task-row{display:flex;flex-direction:column;margin-top:18rpx;padding:18rpx 0;border-top:1rpx solid #edf0ed}.task-title,.form-title{font-size:24rpx;font-weight:800}.task-meta{margin-top:11rpx;color:#4d8874;font-size:19rpx}.empty{padding:44rpx 0;color:#8a948e;font-size:21rpx;text-align:center}.task-form{margin-top:22rpx;padding-top:18rpx;border-top:1rpx solid #e8ede9}.field{box-sizing:border-box;width:100%;height:76rpx;margin-top:12rpx;padding:0 16rpx;border:1rpx solid #e0e7e1;border-radius:11rpx;background:#fbfcfa;font-size:21rpx}.area{height:112rpx;padding-top:15rpx}.upload{display:flex;align-items:center;justify-content:space-between;gap:10rpx;margin-top:13rpx;padding:17rpx 14rpx;border:1rpx dashed #79a995;border-radius:12rpx;color:#4b806b;font-size:18rpx}.submission-status,.voucher{padding:13rpx 0;border-top:1rpx solid #edf0ed;color:#68766f;font-size:19rpx}.voucher{color:#3f7c65}.footnote{display:block;margin:20rpx 5rpx;color:#8b958f;font-size:17rpx;line-height:1.6}.primary::after,.claim::after{border:0}
+.page{min-height:100vh;padding:36rpx 28rpx calc(54rpx + env(safe-area-inset-bottom));box-sizing:border-box;background:#f5f7f4;color:#242a27}.hero{display:flex;flex-direction:column;padding:20rpx 4rpx 28rpx}.eyebrow{color:#498b77;font-size:18rpx;font-weight:800}.title{margin-top:8rpx;font-size:42rpx;font-weight:800}.balance{margin-top:10rpx;color:#5f7f70;font-size:23rpx}.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8rpx;margin-bottom:20rpx}.tab{padding:16rpx 2rpx;border-radius:12rpx;background:#e8eeea;color:#65736c;font-size:20rpx;text-align:center}.selected{background:#177b68;color:#fff;font-weight:750}.section{padding:26rpx 22rpx;border:1rpx solid #e4eae5;border-radius:18rpx;background:#fff;box-shadow:0 8rpx 24rpx rgba(32,56,46,.05)}.section-head{display:flex;align-items:center;justify-content:space-between;gap:10rpx;font-size:28rpx;font-weight:800}.section-head text:last-child{color:#648477;font-size:19rpx;font-weight:600}.description{display:block;margin-top:14rpx;color:#7d8982;font-size:21rpx;line-height:1.65}.primary{height:82rpx;margin-top:24rpx;border:0;border-radius:14rpx;background:#087f6c;color:white;font-size:24rpx;font-weight:750;line-height:82rpx}.primary[disabled]{opacity:.55}.primary.cash{background:#b8842f}.event-row{display:flex;align-items:center;justify-content:space-between;gap:14rpx;padding:18rpx 0;border-top:1rpx solid #edf0ed}.event-row:first-of-type{margin-top:18rpx}.event-row view{display:flex;flex-direction:column;gap:7rpx}.event-title{font-size:24rpx;font-weight:750}.event-meta{color:#87928c;font-size:18rpx}.claim{min-width:142rpx;height:64rpx;border-radius:32rpx;background:#e3f4ed;color:#177b68;font-size:20rpx;line-height:64rpx}.claim[disabled]{color:#8c9690;background:#eff1ef}.question-count{display:block;margin:24rpx 0 8rpx;color:#4e8b78;font-size:19rpx}.question{display:block;margin:16rpx 0 22rpx;font-size:27rpx;font-weight:750;line-height:1.55}.option{display:flex;align-items:center;gap:13rpx;margin-top:11rpx;padding:18rpx 14rpx;border:1rpx solid #e3e9e4;border-radius:13rpx;color:#48524c;font-size:21rpx}.option-selected{border-color:#258b74;background:#eef8f3}.option-locked{opacity:.62}.option-letter{display:grid;width:38rpx;height:38rpx;place-items:center;border-radius:50%;background:#e9f0eb;color:#347964;font-weight:800}.task-row{display:flex;flex-direction:column;margin-top:18rpx;padding:18rpx 0;border-top:1rpx solid #edf0ed}.task-title,.form-title{font-size:24rpx;font-weight:800}.task-meta{margin-top:11rpx;color:#4d8874;font-size:19rpx}.empty{padding:44rpx 0;color:#8a948e;font-size:21rpx;text-align:center}.task-form{margin-top:22rpx;padding-top:18rpx;border-top:1rpx solid #e8ede9}.field{box-sizing:border-box;width:100%;height:76rpx;margin-top:12rpx;padding:0 16rpx;border:1rpx solid #e0e7e1;border-radius:11rpx;background:#fbfcfa;font-size:21rpx}.area{height:112rpx;padding-top:15rpx}.upload{display:flex;align-items:center;justify-content:space-between;gap:10rpx;margin-top:13rpx;padding:17rpx 14rpx;border:1rpx dashed #79a995;border-radius:12rpx;color:#4b806b;font-size:18rpx}.submission-status,.voucher{padding:13rpx 0;border-top:1rpx solid #edf0ed;color:#68766f;font-size:19rpx}.voucher{color:#3f7c65}.footnote{display:block;margin:20rpx 5rpx;color:#8b958f;font-size:17rpx;line-height:1.6}.primary::after,.claim::after{border:0}
 .growth-bar{height:14rpx;margin-top:22rpx;border-radius:7rpx;background:#edf2ee;overflow:hidden}.growth-fill{height:100%;border-radius:7rpx;background:linear-gradient(90deg,#2f9b7d,#79c7a8)}
 .sub-head{margin-top:32rpx;padding-top:24rpx;border-top:1rpx solid #edf0ed}
 .invite-card{display:flex;align-items:center;justify-content:space-between;gap:14rpx;margin-top:18rpx;padding:20rpx;border:1rpx dashed #a8c6b6;border-radius:14rpx;background:#f2faf6}
