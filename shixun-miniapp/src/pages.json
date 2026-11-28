@@ -6,36 +6,113 @@
     { "path": "pages/legal/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "用户协议与隐私政策", "navigationBarBackgroundColor": "#ffffff" } },
     { "path": "pages/web-login/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/register/index", "style": { "navigationBarTitleText": "创建创作账号", "navigationBarBackgroundColor": "#f7f3ed" } },
-    { "path": "pages/conversation-create/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "创意工坊", "navigationBarBackgroundColor": "#ffffff" } },
     { "path": "pages/product-making/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "产品智造", "navigationBarBackgroundColor": "#ffffff" } },
     { "path": "pages/product-making-detail/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "产品智造", "navigationBarBackgroundColor": "#ffffff" } },
     { "path": "pages/channel-cooperation/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "渠道合作", "navigationBarBackgroundColor": "#ffffff" } },
-    { "path": "pages/channel-upload/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "渠道合作", "navigationBarBackgroundColor": "#ffffff" } },
-    { "path": "pages/selection/index", "style": { "navigationBarTitleText": "灵感选品", "navigationBarBackgroundColor": "#f7f3ed" } },
-    { "path": "pages/commercial/index", "style": { "navigationBarTitleText": "商品化申请", "navigationBarBackgroundColor": "#f7f3ed" } },
-    { "path": "pages/purpose/index", "style": { "navigationStyle": "custom" } },
-    { "path": "pages/professional/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "产品智造", "navigationBarBackgroundColor": "#ffffff" } },
-    { "path": "pages/create/index", "style": { "navigationBarTitleText": "AI 创作", "navigationBarBackgroundColor": "#f7f3ed" } },
-    { "path": "pages/style-lab/index", "style": { "navigationBarTitleText": "灵感风格工作台", "navigationBarBackgroundColor": "#f7f3ed" } },
     { "path": "pages/works/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "我的作品", "navigationBarBackgroundColor": "#ffffff" } },
     { "path": "pages/review/index", "style": { "navigationBarTitleText": "AI 深度评审", "navigationBarBackgroundColor": "#f7f3ed" } },
-    { "path": "pages/market/index", "style": { "navigationBarTitleText": "文创商城", "navigationBarBackgroundColor": "#f7f3ed", "enablePullDownRefresh": true, "backgroundTextStyle": "dark" } },
     { "path": "pages/product/index", "style": { "navigationBarTitleText": "商品详情", "navigationBarBackgroundColor": "#f7f3ed" } },
     { "path": "pages/checkout/index", "style": { "navigationBarTitleText": "确认订单", "navigationBarBackgroundColor": "#f7f3ed" } },
     { "path": "pages/orders/index", "style": { "navigationBarTitleText": "我的商城订单", "navigationBarBackgroundColor": "#f7f3ed", "enablePullDownRefresh": true, "backgroundTextStyle": "dark" } },
-    { "path": "pages/production/index", "style": { "navigationBarTitleText": "打样 / 生产申请", "navigationBarBackgroundColor": "#f7f3ed" } },
-    { "path": "pages/production-requests/index", "style": { "navigationBarTitleText": "我的生产申请", "navigationBarBackgroundColor": "#f7f3ed", "enablePullDownRefresh": true, "backgroundTextStyle": "dark" } },
-    { "path": "pages/sample-lifecycle/index", "style": { "navigationBarTitleText": "样品进度", "navigationBarBackgroundColor": "#f7f3ed" } },
     { "path": "pages/sample-payment/index", "style": { "navigationBarTitleText": "打样费支付", "navigationBarBackgroundColor": "#f7f3ed" } },
     { "path": "pages/guidance-payment/index", "style": { "navigationBarTitleText": "专业指导费支付", "navigationBarBackgroundColor": "#f7f3ed" } },
-    { "path": "pages/recharge/index", "style": { "navigationBarTitleText": "积分充值", "navigationBarBackgroundColor": "#f7f3ed" } },
-    { "path": "pages/activities/index", "style": { "navigationBarTitleText": "积分活动", "navigationBarBackgroundColor": "#f5f7f4" } },
     { "path": "pages/invite-cash/index", "style": { "navigationBarTitleText": "邀请好友赚现金", "navigationBarBackgroundColor": "#f5f7f4" } },
     { "path": "pages/invite-cash/rules", "style": { "navigationBarTitleText": "邀请返现活动规则", "navigationBarBackgroundColor": "#f5f7f4" } },
     { "path": "pages/profile/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "个人中心", "navigationBarBackgroundColor": "#ffffff" } },
-    { "path": "pages/support/index", "style": { "navigationBarTitleText": "服务与版权咨询", "navigationBarBackgroundColor": "#f7f3ed", "enablePullDownRefresh": true, "backgroundTextStyle": "dark" } },
     { "path": "pages/preview/index", "style": { "navigationBarTitleText": "3D 模型预览" } },
     { "path": "pages/model-webview/index", "style": { "navigationBarTitleText": "3D 模型预览" } }
+  ],
+  "subPackages": [
+    {
+      "root": "pages/conversation-create",
+      "pages": [
+        { "path": "index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "创意工坊", "navigationBarBackgroundColor": "#ffffff" } }
+      ]
+    },
+    {
+      "root": "pages/create",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "AI 创作", "navigationBarBackgroundColor": "#f7f3ed" } }
+      ]
+    },
+    {
+      "root": "pages/commercial",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "商品化申请", "navigationBarBackgroundColor": "#f7f3ed" } }
+      ]
+    },
+    {
+      "root": "pages/channel-upload",
+      "pages": [
+        { "path": "index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "渠道合作", "navigationBarBackgroundColor": "#ffffff" } }
+      ]
+    },
+    {
+      "root": "pages/support",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "服务与版权咨询", "navigationBarBackgroundColor": "#f7f3ed", "enablePullDownRefresh": true, "backgroundTextStyle": "dark" } }
+      ]
+    },
+    {
+      "root": "pages/sample-lifecycle",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "样品进度", "navigationBarBackgroundColor": "#f7f3ed" } }
+      ]
+    },
+    {
+      "root": "pages/style-lab",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "灵感风格工作台", "navigationBarBackgroundColor": "#f7f3ed" } }
+      ]
+    },
+    {
+      "root": "pages/professional",
+      "pages": [
+        { "path": "index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "产品智造", "navigationBarBackgroundColor": "#ffffff" } }
+      ]
+    },
+    {
+      "root": "pages/recharge",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "积分充值", "navigationBarBackgroundColor": "#f7f3ed" } }
+      ]
+    },
+    {
+      "root": "pages/production",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "打样 / 生产申请", "navigationBarBackgroundColor": "#f7f3ed" } }
+      ]
+    },
+    {
+      "root": "pages/activities",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "积分活动", "navigationBarBackgroundColor": "#f5f7f4" } }
+      ]
+    },
+    {
+      "root": "pages/purpose",
+      "pages": [
+        { "path": "index", "style": { "navigationStyle": "custom" } }
+      ]
+    },
+    {
+      "root": "pages/selection",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "灵感选品", "navigationBarBackgroundColor": "#f7f3ed" } }
+      ]
+    },
+    {
+      "root": "pages/production-requests",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "我的生产申请", "navigationBarBackgroundColor": "#f7f3ed", "enablePullDownRefresh": true, "backgroundTextStyle": "dark" } }
+      ]
+    },
+    {
+      "root": "pages/market",
+      "pages": [
+        { "path": "index", "style": { "navigationBarTitleText": "文创商城", "navigationBarBackgroundColor": "#f7f3ed", "enablePullDownRefresh": true, "backgroundTextStyle": "dark" } }
+      ]
+    }
   ],
   "globalStyle": {
     "navigationBarTextStyle": "black",

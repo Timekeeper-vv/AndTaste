@@ -1,18 +1,18 @@
 <template>
   <view class="page">
-    <view class="topbar"><view class="brand" @tap="changeContext"><image class="brand-seal" src="/static/ui-design/brand-logo.png" mode="scaleToFill" /></view><view class="top-actions"><view v-if="loggedIn" class="credit-chip" @tap="go('/pages/recharge/index')"><text>⚡</text><text>{{ credits }}</text></view><view class="notice-entry"><text>♧</text><text v-if="loggedIn" class="notice-count">8</text></view><view class="profile-entry" @tap="openProfile"><text>◯</text></view></view></view>
+    <view class="topbar"><view class="brand" @tap="changeContext"><image class="brand-seal" src="/static/ui-design/brand-logo.webp" mode="scaleToFill" /></view><view class="top-actions"><view v-if="loggedIn" class="credit-chip" @tap="go('/pages/recharge/index')"><text>⚡</text><text>{{ credits }}</text></view><view class="notice-entry"><text>♧</text><text v-if="loggedIn" class="notice-count">8</text></view><view class="profile-entry" @tap="openProfile"><text>◯</text></view></view></view>
 
     <scroll-view scroll-y class="page-scroll" :show-scrollbar="false">
       <view class="content">
         <swiper class="hero-swiper" circular autoplay :interval="4000" :duration="450" indicator-dots indicator-active-color="#d2a75d" indicator-color="rgba(255,255,255,.35)">
           <swiper-item @tap="openBounty">
-            <image class="banner-img" src="/static/ui-design/activity/banner-museum.png" mode="aspectFill" />
+            <image class="banner-img" src="/static/ui-design/activity/banner-museum.jpg" mode="aspectFill" />
           </swiper-item>
           <swiper-item @tap="openActivities">
-            <image class="banner-img" src="/static/ui-design/activity/banner-task.png" mode="aspectFill" />
+            <image class="banner-img" src="/static/ui-design/activity/banner-task.jpg" mode="aspectFill" />
           </swiper-item>
           <swiper-item @tap="openInviteCash">
-            <image class="banner-img" src="/static/ui-design/activity/banner-invite.png" mode="aspectFill" />
+            <image class="banner-img" src="/static/ui-design/activity/banner-invite.jpg" mode="aspectFill" />
           </swiper-item>
           <swiper-item>
             <view class="hero video-hero">
@@ -54,7 +54,7 @@
     </scroll-view>
 
     <view class="bounty-float" @tap="openBounty">
-      <image class="bounty-float-img" src="/static/ui-design/activity/bounty-badge.png" mode="aspectFit" />
+      <image class="bounty-float-img" src="/static/ui-design/activity/bounty-badge.webp" mode="aspectFit" />
     </view>
 
     <view class="bottom-nav"><view class="nav-item active" @tap="refreshHome"><text class="nav-icon">⌂</text><text>首页</text></view><view class="nav-item works-tab" @tap="openWorks"><text class="nav-icon">▣</text><text>作品</text></view><view class="nav-item" @tap="openProfile"><text class="nav-icon">♙</text><text>我的</text></view></view>
@@ -84,15 +84,15 @@
         <text class="invite-popup-note">※赠送积分 30 天内有效，快过期时会提醒你</text>
         <view class="invite-popup-primary" @tap="doSignup">立即签到</view>
       </view>
-      <image v-else class="popup-image" src="/static/ui-design/activity/activity-signup-calendar.png" mode="widthFix" @tap="closeSignupPopup" />
+      <image v-else class="popup-image" src="/static/ui-design/activity/activity-signup-calendar.webp" mode="widthFix" @tap="closeSignupPopup" />
     </view>
 
     <view v-if="showCollectPopup" class="invite-popup-mask" @tap="closeCollectPopup">
-      <image class="popup-image" src="/static/ui-design/activity/activity-collect-popup.png" mode="widthFix" @tap="openCollectTasks" />
+      <image class="popup-image" src="/static/ui-design/activity/activity-collect-popup.webp" mode="widthFix" @tap="openCollectTasks" />
     </view>
 
     <view v-if="showInvitePopup" class="invite-popup-mask" @tap="closeInvitePopup">
-      <image class="popup-image" src="/static/ui-design/activity/activity-invite-popup.png" mode="widthFix" @tap="openInvitePoster" />
+      <image class="popup-image" src="/static/ui-design/activity/activity-invite-popup.webp" mode="widthFix" @tap="openInvitePoster" />
     </view>
 
     <view v-if="showExpiringPopup" class="invite-popup-mask" @tap="closeExpiringPopup">

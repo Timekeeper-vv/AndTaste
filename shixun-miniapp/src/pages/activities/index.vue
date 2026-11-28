@@ -57,7 +57,7 @@
     <text class="footnote">活动积分按服务器记录为准。使用时长、分享与邀请奖励每日额度于次日 0 点刷新。</text>
 
     <view v-if="showPointsReceived" class="points-mask" @tap="showPointsReceived = false">
-      <image class="points-image" src="/static/ui-design/activity/activity-points-received.png" mode="widthFix" @tap="showPointsReceived = false" />
+      <image class="points-image" src="/static/ui-design/activity/activity-points-received.webp" mode="widthFix" @tap="showPointsReceived = false" />
     </view>
   </view>
 </template>

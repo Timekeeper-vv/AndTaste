@@ -8,7 +8,7 @@
 
     <view class="poster-wrap">
       <canvas canvas-id="posterCanvas" class="poster-canvas" :style="{ width: posterW + 'px', height: posterH + 'px' }"></canvas>
-      <image src="/static/ui-design/activity/share-poster.png" mode="widthFix" class="poster-preview" />
+      <image src="/static/ui-design/activity/share-poster.jpg" mode="widthFix" class="poster-preview" />
       <image src="/static/ui-design/activity/mini-code.png" mode="widthFix" class="qr-overlay" />
     </view>
     <canvas canvas-id="linkCanvas" class="link-canvas" :style="{ width: linkW + 'px', height: linkH + 'px' }"></canvas>
@@ -102,7 +102,7 @@ async function load() {
 function drawPoster() {
   const ctx = uni.createCanvasContext('posterCanvas', instance?.proxy)
   const W = posterW, H = posterH
-  ctx.drawImage('/static/ui-design/activity/share-poster.png', 0, 0, W, H)
+  ctx.drawImage('/static/ui-design/activity/share-poster.jpg', 0, 0, W, H)
   ctx.drawImage('/static/ui-design/activity/mini-code.png', qrX, qrY, qrSize, qrSize)
   ctx.draw(false, () => {
     uni.canvasToTempFilePath({
@@ -117,7 +117,7 @@ function drawPoster() {
 function drawLink() {
   const ctx = uni.createCanvasContext('linkCanvas', instance?.proxy)
   const W = linkW, H = linkH
-  ctx.drawImage('/static/ui-design/activity/share-link.png', 0, 0, W, H)
+  ctx.drawImage('/static/ui-design/activity/share-link.jpg', 0, 0, W, H)
   ctx.draw(false, () => {
     uni.canvasToTempFilePath({
       canvasId: 'linkCanvas',

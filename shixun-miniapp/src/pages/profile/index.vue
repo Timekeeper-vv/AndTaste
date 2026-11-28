@@ -2,7 +2,7 @@
   <view class="page">
     <view class="mini-top"><text class="mini-title">我的</text></view>
     <view class="profile-hero">
-      <image class="seal-avatar" src="/static/ui-design/brand-logo.png" mode="scaleToFill" />
+      <image class="seal-avatar" src="/static/ui-design/brand-logo.webp" mode="scaleToFill" />
       <view class="identity"><text class="eyebrow">MY ATELIER</text><text class="name">{{ displayName }}</text><text class="role">{{ loggedIn ? '灵感与作品都在这里沉淀' : '登录后管理作品与订单' }}</text></view>
     </view>
 
@@ -69,12 +69,12 @@ const dailyTasks = computed(() => {
   const quiz = activity.value?.quiz || {}
   const claimedRedPackets = redPackets.filter((item: any) => item?.claimed).length
   return [
-    { key: 'usage', icon: '/static/ui-design/activity/icon-06.png', label: '在线使用时长', desc: `每在线 1 分钟得 ${usage.pointsPerMinute || 5} 积分，每日上限 ${usage.dailyPointCap || 1000} 积分`, done: false, path: '/pages/activities/index?tab=growth' },
-    { key: 'share', icon: '/static/ui-design/activity/icon-05.png', label: '分享朋友圈', desc: `分享到朋友圈得 ${share.points || 80} 积分，每日 ${share.dailyLimit || 5} 次`, done: Number(share.claimedToday || 0) >= Number(share.dailyLimit || 5), path: '/pages/activities/index?tab=growth' },
-    { key: 'invite', icon: '/static/ui-design/activity/icon-04.png', label: '邀请好友', desc: `转发得 ${invite.inviterPoints || 80} 积分，好友注册得 ${invite.inviteePoints || 200} 积分`, done: false, path: '/pages/activities/index?tab=growth' },
-    { key: 'redpacket', icon: '/static/ui-design/activity/icon-03.png', label: '红包雨', desc: '每日 9:00 / 14:00 / 21:00 开场，随机 2–10 积分', done: claimedRedPackets >= 3, path: '/pages/activities/index?tab=redpackets' },
-    { key: 'quiz', icon: '/static/ui-design/activity/icon-02.png', label: '有奖竞答', desc: '每轮答对得 100 积分，每日最多 3 轮', done: Number(quiz.sessionsUsed || 0) >= 3, path: '/pages/activities/index?tab=quiz' },
-    { key: 'bounty', icon: '/static/ui-design/activity/icon-01.png', label: '文创设计悬赏令', desc: '提交文创作品，入选享销售分成与免费打样', done: false, path: '/pages/activities/index?tab=tasks' },
+    { key: 'usage', icon: '/static/ui-design/activity/icon-06.webp', label: '在线使用时长', desc: `每在线 1 分钟得 ${usage.pointsPerMinute || 5} 积分，每日上限 ${usage.dailyPointCap || 1000} 积分`, done: false, path: '/pages/activities/index?tab=growth' },
+    { key: 'share', icon: '/static/ui-design/activity/icon-05.webp', label: '分享朋友圈', desc: `分享到朋友圈得 ${share.points || 80} 积分，每日 ${share.dailyLimit || 5} 次`, done: Number(share.claimedToday || 0) >= Number(share.dailyLimit || 5), path: '/pages/activities/index?tab=growth' },
+    { key: 'invite', icon: '/static/ui-design/activity/icon-04.webp', label: '邀请好友', desc: `转发得 ${invite.inviterPoints || 80} 积分，好友注册得 ${invite.inviteePoints || 200} 积分`, done: false, path: '/pages/activities/index?tab=growth' },
+    { key: 'redpacket', icon: '/static/ui-design/activity/icon-03.webp', label: '红包雨', desc: '每日 9:00 / 14:00 / 21:00 开场，随机 2–10 积分', done: claimedRedPackets >= 3, path: '/pages/activities/index?tab=redpackets' },
+    { key: 'quiz', icon: '/static/ui-design/activity/icon-02.webp', label: '有奖竞答', desc: '每轮答对得 100 积分，每日最多 3 轮', done: Number(quiz.sessionsUsed || 0) >= 3, path: '/pages/activities/index?tab=quiz' },
+    { key: 'bounty', icon: '/static/ui-design/activity/icon-01.webp', label: '文创设计悬赏令', desc: '提交文创作品，入选享销售分成与免费打样', done: false, path: '/pages/activities/index?tab=tasks' },
   ]
 })
 const orderCounts = computed(() => requests.value.reduce((counts, item) => {
