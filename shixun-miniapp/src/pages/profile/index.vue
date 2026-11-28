@@ -10,15 +10,20 @@
 
     <template v-else>
       <view class="token-card"><view><text>Token　余额</text><text>{{ creditBalance }}</text><text>创作消耗 Token · 充值或任务获取</text></view><text class="token-button" @tap="go('/pages/recharge/index')">＋ 充值</text></view>
-      <view class="activity-entry" @tap="go('/pages/activities/index')"><view class="activity-mark">＋</view><view><text>积分活动</text><text>签到、答题与悬赏任务</text></view><text class="activity-arrow">›</text></view>
+      <view class="checkin-card">
+        <view class="checkin-head"><text>每日签到</text><text>已累积签到 {{ checkin.streakDays }} 天</text></view>
+        <view class="checkin-grid">
+          <view v-for="day in 7" :key="day" :class="['checkin-day', day <= streakWeekProgress && 'done']"><text>第{{ day }}天</text><text>{{ day === 7 ? '+740' : '+240' }}</text></view>
+        </view>
+        <text class="checkin-hint">连续满 7 天额外奖励 500 积分</text>
+        <button class="checkin-btn" :disabled="checkin.checkedIn || busy" @tap="doCheckin">{{ checkin.checkedIn ? '今日已签到' : '签到领取 240 积分' }}</button>
+      </view>
       <view class="daily-card">
-        <view class="daily-head"><text>每日任务</text><text @tap="go('/pages/activities/index')">去完成 ›</text></view>
-        <view class="daily-grid">
-          <view v-for="task in dailyTasks" :key="task.key" class="daily-item" @tap="go(task.path)">
-            <image class="daily-icon" :src="task.icon" mode="aspectFit" />
-            <text class="daily-label">{{ task.label }}</text>
-            <text :class="['daily-meta', task.done && 'daily-done']">{{ task.meta }}</text>
-          </view>
+        <view class="daily-head"><text>每日任务</text><text @tap="go('/pages/activities/index')">查看全部 ›</text></view>
+        <view v-for="task in dailyTasks" :key="task.key" class="task-row" @tap="go(task.path)">
+          <image class="task-icon" :src="task.icon" mode="aspectFit" />
+          <view class="task-copy"><text class="task-title">{{ task.label }}</text><text class="task-desc">{{ task.desc }}</text></view>
+          <text :class="['task-action', task.done && 'task-action-done']">{{ task.done ? '已完成' : '去完成' }}</text>
         </view>
       </view>
       <view class="order-card"><view class="order-head"><text>打样 / 生产进度</text><text @tap="go('/pages/production-requests/index')">全部申请 ›</text></view><view class="order-grid"><view @tap="go('/pages/production-requests/index')"><image class="order-icon" src="/static/ui-design/order-pay.png" mode="aspectFit" /><text>{{ orderCounts.review }}</text><text>审核中</text></view><view @tap="go('/pages/production-requests/index')"><image class="order-icon" src="/static/ui-design/order-ship.png" mode="aspectFit" /><text>{{ orderCounts.sampling }}</text><text>打样中</text></view><view @tap="go('/pages/production-requests/index')"><image class="order-icon" src="/static/ui-design/order-receive.png" mode="aspectFit" /><text>{{ orderCounts.sampleTransit }}</text><text>样品寄送中</text></view></view></view>
@@ -39,7 +44,7 @@
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { getCredits, getProductionRequests } from '../../api/creative'
-import { getActivityOverview } from '../../api/activities'
+import { checkinToday, getActivityOverview } from '../../api/activities'
 import { clearSession, getSession } from '../../utils/session'
 
 const user = ref(getSession()?.user)
@@ -50,22 +55,26 @@ const creatorModeLabel = computed(() => creatorMode.value === 'professional' ? '
 const creditBalance = ref(0)
 const requests = ref<any[]>([])
 const activity = ref<any>({})
+const busy = ref(false)
+const checkin = computed(() => activity.value?.checkin || {})
+const streakWeekProgress = computed(() => {
+  const streak = Number(checkin.value?.streakDays || 0)
+  return streak === 0 ? 0 : ((streak - 1) % 7) + 1
+})
 const dailyTasks = computed(() => {
-  const checkin = activity.value?.checkin || {}
   const usage = activity.value?.usage || {}
   const share = activity.value?.share || {}
   const invite = activity.value?.invite || {}
   const redPackets = Array.isArray(activity.value?.redPackets) ? activity.value.redPackets : []
   const quiz = activity.value?.quiz || {}
   const claimedRedPackets = redPackets.filter((item: any) => item?.claimed).length
-  const usageCapped = Number(usage.points || 0) > 0 && Number(usage.points || 0) >= Number(usage.dailyPointCap || 1000)
   return [
-    { key: 'checkin', icon: '/static/ui-design/activity/icon-02.png', label: '每日签到', meta: checkin.checkedIn ? '已签到' : '+240 积分', done: Boolean(checkin.checkedIn), path: '/pages/activities/index?tab=checkin' },
-    { key: 'usage', icon: '/static/ui-design/activity/icon-06.png', label: '在线使用时长', meta: `今日 +${usage.points || 0} 分`, done: usageCapped, path: '/pages/activities/index?tab=growth' },
-    { key: 'share', icon: '/static/ui-design/activity/icon-05.png', label: '分享朋友圈', meta: `${share.claimedToday || 0}/${share.dailyLimit || 5} 次`, done: Number(share.claimedToday || 0) >= Number(share.dailyLimit || 5), path: '/pages/activities/index?tab=growth' },
-    { key: 'invite', icon: '/static/ui-design/activity/icon-04.png', label: '邀请好友', meta: `已邀 ${invite.invitedCount || 0} 人`, done: false, path: '/pages/activities/index?tab=growth' },
-    { key: 'redpacket', icon: '/static/ui-design/activity/icon-03.png', label: '红包雨', meta: `已抢 ${claimedRedPackets}/3 场`, done: claimedRedPackets >= 3, path: '/pages/activities/index?tab=redpackets' },
-    { key: 'quiz', icon: '/static/ui-design/activity/icon-01.png', label: '有奖竞答', meta: `${quiz.sessionsUsed || 0}/${quiz.dailyLimit || 3} 轮`, done: Number(quiz.sessionsUsed || 0) >= Number(quiz.dailyLimit || 3), path: '/pages/activities/index?tab=quiz' },
+    { key: 'usage', icon: '/static/ui-design/activity/icon-06.png', label: '在线使用时长', desc: `每在线 1 分钟得 ${usage.pointsPerMinute || 5} 积分，每日上限 ${usage.dailyPointCap || 1000} 积分`, done: false, path: '/pages/activities/index?tab=growth' },
+    { key: 'share', icon: '/static/ui-design/activity/icon-05.png', label: '分享朋友圈', desc: `分享到朋友圈得 ${share.points || 80} 积分，每日 ${share.dailyLimit || 5} 次`, done: Number(share.claimedToday || 0) >= Number(share.dailyLimit || 5), path: '/pages/activities/index?tab=growth' },
+    { key: 'invite', icon: '/static/ui-design/activity/icon-04.png', label: '邀请好友', desc: `转发得 ${invite.inviterPoints || 80} 积分，好友注册得 ${invite.inviteePoints || 200} 积分`, done: false, path: '/pages/activities/index?tab=growth' },
+    { key: 'redpacket', icon: '/static/ui-design/activity/icon-03.png', label: '红包雨', desc: '每日 9:00 / 14:00 / 21:00 开场，随机 2–10 积分', done: claimedRedPackets >= 3, path: '/pages/activities/index?tab=redpackets' },
+    { key: 'quiz', icon: '/static/ui-design/activity/icon-02.png', label: '有奖竞答', desc: '每轮答对得 100 积分，每日最多 3 轮', done: Number(quiz.sessionsUsed || 0) >= 3, path: '/pages/activities/index?tab=quiz' },
+    { key: 'bounty', icon: '/static/ui-design/activity/icon-01.png', label: '文创设计悬赏令', desc: '提交文创作品，入选享销售分成与免费打样', done: false, path: '/pages/activities/index?tab=tasks' },
   ]
 })
 const orderCounts = computed(() => requests.value.reduce((counts, item) => {
@@ -84,14 +93,32 @@ function openAddress() {
   uni.showToast({ title: '收货地址在确认订单时维护', icon: 'none' })
 }
 
+async function loadActivity() {
+  try { activity.value = (await getActivityOverview()) || {} } catch { /* keep last known state */ }
+}
+
+async function doCheckin() {
+  if (busy.value) return
+  busy.value = true
+  try {
+    const result = await checkinToday()
+    await loadActivity()
+    uni.showToast({ title: `签到成功，获得 ${result.points} 积分`, icon: 'none' })
+  } catch (error: any) {
+    uni.showToast({ title: error?.message || '签到失败，请稍后重试', icon: 'none' })
+  } finally {
+    busy.value = false
+  }
+}
+
 onShow(() => {
   user.value = getSession()?.user
   if (!user.value) return
-  void Promise.allSettled([getCredits(), getProductionRequests(), getActivityOverview()]).then(([creditResult, requestResult, activityResult]) => {
+  void Promise.allSettled([getCredits(), getProductionRequests()]).then(([creditResult, requestResult]) => {
     if (creditResult.status === 'fulfilled') creditBalance.value = Number(creditResult.value?.balance) || 0
     if (requestResult.status === 'fulfilled') requests.value = Array.isArray(requestResult.value) ? requestResult.value : []
-    if (activityResult.status === 'fulfilled') activity.value = activityResult.value || {}
   })
+  void loadActivity()
 })
 
 function logout() {
@@ -159,7 +186,8 @@ function logout() {
 </style>
 
 <style scoped lang="scss">
-.page{overflow:visible;padding:calc(28rpx + env(safe-area-inset-top)) 32rpx calc(150rpx + env(safe-area-inset-bottom));background:#fff;color:#222}.mini-top{position:relative;display:flex;align-items:center;justify-content:center;height:68rpx;margin-bottom:14rpx}.mini-title{font-size:30rpx;font-weight:800}.mini-menu{position:absolute;right:0;display:flex;align-items:center;gap:14rpx;padding:8rpx 17rpx;border:1rpx solid #e4e4e4;border-radius:30rpx;color:#333;font-size:24rpx}.profile-hero{padding:16rpx 0 28rpx}.seal-avatar{width:72rpx;height:72rpx;border:0;border-radius:18rpx;box-shadow:none;transform:none}.eyebrow{display:none}.name{margin-top:4rpx;font-family:"PingFang SC",sans-serif;font-size:38rpx}.role{margin-top:6rpx;color:#8d9591;font-size:20rpx}.welcome-card{display:none}.token-card{display:flex;align-items:center;justify-content:space-between;margin:8rpx 0 27rpx;padding:22rpx 26rpx;border-radius:28rpx;background:linear-gradient(110deg,#0ccbb0,#003e35);color:#fff}.token-card view{display:flex;flex-direction:column}.token-card view text:first-child{font-size:19rpx}.token-card view text:nth-child(2){margin-top:3rpx;font-size:49rpx;font-weight:700}.token-card view text:last-child{margin-top:1rpx;color:#b8f6e8;font-size:17rpx}.token-button{padding:10rpx 19rpx;border-radius:30rpx;background:#0ce4c0;font-size:21rpx;font-weight:800}.activity-entry{display:flex;align-items:center;gap:16rpx;margin:-8rpx 0 20rpx;padding:18rpx 20rpx;border:1rpx solid #e6eee9;border-radius:16rpx;background:#fff}.activity-entry>view:nth-child(2){display:flex;flex:1;flex-direction:column;gap:5rpx}.activity-entry>view:nth-child(2) text:first-child{font-size:24rpx;font-weight:800}.activity-entry>view:nth-child(2) text:last-child{color:#89948d;font-size:18rpx}.activity-mark{display:grid;place-items:center;width:46rpx;height:46rpx;border-radius:14rpx;background:#e0f4ec;color:#167a66;font-size:29rpx}.activity-arrow{color:#82948a;font-size:30rpx}.daily-card{margin:0 0 20rpx;padding:24rpx 22rpx;border:1rpx solid #e6eee9;border-radius:24rpx;background:#fff;box-shadow:0 8rpx 22rpx rgba(81,117,157,.1)}.daily-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:22rpx}.daily-head text:first-child{font-family:"PingFang SC",sans-serif;font-size:29rpx;font-weight:800}.daily-head text:last-child{color:#498b77;font-size:20rpx;font-weight:700}.daily-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18rpx 8rpx}.daily-item{display:flex;align-items:center;flex-direction:column;gap:8rpx;padding:14rpx 4rpx;border-radius:16rpx}.daily-item:active{background:#f5f9f7}.daily-icon{width:64rpx;height:64rpx}.daily-label{font-size:22rpx;font-weight:700;color:#33352f}.daily-meta{font-size:18rpx;color:#89948d}.daily-done{color:#167a66;font-weight:700}.order-card{padding:25rpx 23rpx;border:1rpx solid #e1edf7;border-radius:24rpx;background:#fff;box-shadow:0 8rpx 22rpx rgba(81,117,157,.1)}.order-head{display:flex;align-items:center;justify-content:space-between}.order-head text:first-child{font-family:"PingFang SC",sans-serif;font-size:29rpx;font-weight:800}.order-head text:last-child{color:#888;font-size:19rpx}.order-grid{display:grid;grid-template-columns:repeat(3,1fr);margin-top:26rpx}.order-grid view{display:flex;align-items:center;flex-direction:column;gap:6rpx}.order-icon{width:58rpx;height:48rpx}.order-grid view text:nth-child(2){font-size:29rpx;font-weight:800}.order-grid view text:last-child{color:#888;font-size:18rpx}.section-heading{margin:31rpx 5rpx 15rpx}.section-heading text:first-child{font-family:"PingFang SC",sans-serif;font-size:25rpx}.section-heading text:last-child{font-size:18rpx}.menu-card{border:0;background:transparent;box-shadow:none;overflow:visible}.menu-row{min-height:107rpx;margin-bottom:15rpx;padding:0 22rpx;border:1rpx solid #e6eef4;border-radius:23rpx;background:#fff;box-shadow:0 7rpx 20rpx rgba(60,91,117,.08)}.menu-icon{width:72rpx;height:72rpx;margin-right:17rpx;border-radius:17rpx}.menu-copy text:first-child{font-size:27rpx}.menu-copy text:last-child{font-size:19rpx}.logout{height:82rpx;margin-top:34rpx;border:0;background:#f1f5f3;color:#719083;font-size:24rpx}.bottom-nav{right:28rpx;bottom:20rpx;left:28rpx;grid-template-columns:repeat(3,1fr);height:84rpx;padding:10rpx 12rpx;border:0;border-radius:40rpx;background:linear-gradient(90deg,#12d8bd,#00b9a6);box-shadow:0 12rpx 28rpx rgba(0,161,141,.24)}.bottom-nav view{color:#dffff8;font-size:18rpx}.bottom-nav .active{color:#fff;background:none}.service-badge{display:grid;place-items:center;width:32rpx;height:32rpx;padding:0;border-radius:50%;background:#ff5c61;color:#fff;font-size:17rpx}
+.page{overflow:visible;padding:calc(28rpx + env(safe-area-inset-top)) 32rpx calc(150rpx + env(safe-area-inset-bottom));background:#fff;color:#222}.mini-top{position:relative;display:flex;align-items:center;justify-content:center;height:68rpx;margin-bottom:14rpx}.mini-title{font-size:30rpx;font-weight:800}.mini-menu{position:absolute;right:0;display:flex;align-items:center;gap:14rpx;padding:8rpx 17rpx;border:1rpx solid #e4e4e4;border-radius:30rpx;color:#333;font-size:24rpx}.profile-hero{padding:16rpx 0 28rpx}.seal-avatar{width:72rpx;height:72rpx;border:0;border-radius:18rpx;box-shadow:none;transform:none}.eyebrow{display:none}.name{margin-top:4rpx;font-family:"PingFang SC",sans-serif;font-size:38rpx}.role{margin-top:6rpx;color:#8d9591;font-size:20rpx}.welcome-card{display:none}.token-card{display:flex;align-items:center;justify-content:space-between;margin:8rpx 0 27rpx;padding:22rpx 26rpx;border-radius:28rpx;background:linear-gradient(110deg,#0ccbb0,#003e35);color:#fff}.token-card view{display:flex;flex-direction:column}.token-card view text:first-child{font-size:19rpx}.token-card view text:nth-child(2){margin-top:3rpx;font-size:49rpx;font-weight:700}.token-card view text:last-child{margin-top:1rpx;color:#b8f6e8;font-size:17rpx}.token-button{padding:10rpx 19rpx;border-radius:30rpx;background:#0ce4c0;font-size:21rpx;font-weight:800}.activity-entry{display:flex;align-items:center;gap:16rpx;margin:-8rpx 0 20rpx;padding:18rpx 20rpx;border:1rpx solid #e6eee9;border-radius:16rpx;background:#fff}.activity-entry>view:nth-child(2){display:flex;flex:1;flex-direction:column;gap:5rpx}.activity-entry>view:nth-child(2) text:first-child{font-size:24rpx;font-weight:800}.activity-entry>view:nth-child(2) text:last-child{color:#89948d;font-size:18rpx}.activity-mark{display:grid;place-items:center;width:46rpx;height:46rpx;border-radius:14rpx;background:#e0f4ec;color:#167a66;font-size:29rpx}.activity-arrow{color:#82948a;font-size:30rpx}.checkin-card{margin:0 0 20rpx;padding:24rpx 22rpx;border:1rpx solid #e6eee9;border-radius:24rpx;background:#fff;box-shadow:0 8rpx 22rpx rgba(81,117,157,.1)}.checkin-head{display:flex;align-items:center;justify-content:space-between}.checkin-head text:first-child{font-family:"PingFang SC",sans-serif;font-size:29rpx;font-weight:800}.checkin-head text:last-child{color:#498b77;font-size:21rpx;font-weight:700}.checkin-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:6rpx;margin-top:20rpx}.checkin-day{display:flex;min-height:86rpx;flex-direction:column;align-items:center;justify-content:center;gap:5rpx;border-radius:10rpx;background:#f2f6f3;color:#8a948e}.checkin-day text:first-child{font-size:16rpx}.checkin-day text:last-child{font-size:15rpx;font-weight:700}.checkin-day.done{background:#dff3ea;color:#167a66}.checkin-hint{display:block;margin-top:12rpx;color:#8a948e;font-size:19rpx}.checkin-btn{height:76rpx;margin-top:16rpx;border:0;border-radius:14rpx;background:#087f6c;color:#fff;font-size:24rpx;font-weight:750;line-height:76rpx}.checkin-btn[disabled]{opacity:.55}.checkin-btn::after{border:0}
+.daily-card{margin:0 0 20rpx;padding:10rpx 22rpx 6rpx;border:1rpx solid #e6eee9;border-radius:24rpx;background:#fff;box-shadow:0 8rpx 22rpx rgba(81,117,157,.1)}.daily-head{display:flex;align-items:center;justify-content:space-between;padding:12rpx 0 2rpx}.daily-head text:first-child{font-family:"PingFang SC",sans-serif;font-size:29rpx;font-weight:800}.daily-head text:last-child{color:#498b77;font-size:20rpx;font-weight:700}.task-row{display:flex;align-items:center;gap:16rpx;padding:20rpx 0;border-top:1rpx solid #f0f3f0}.task-row:active{background:#fafcfa}.task-icon{flex:none;width:58rpx;height:58rpx}.task-copy{display:flex;min-width:0;flex:1;flex-direction:column;gap:6rpx}.task-title{font-size:25rpx;font-weight:750;color:#2c332e}.task-desc{font-size:19rpx;color:#8a948e;line-height:1.4}.task-action{flex:none;padding:10rpx 20rpx;border-radius:26rpx;background:#e3f4ed;color:#177b68;font-size:20rpx;font-weight:700}.task-action-done{background:#f0f2f0;color:#98a29c}.order-card{padding:25rpx 23rpx;border:1rpx solid #e1edf7;border-radius:24rpx;background:#fff;box-shadow:0 8rpx 22rpx rgba(81,117,157,.1)}.order-head{display:flex;align-items:center;justify-content:space-between}.order-head text:first-child{font-family:"PingFang SC",sans-serif;font-size:29rpx;font-weight:800}.order-head text:last-child{color:#888;font-size:19rpx}.order-grid{display:grid;grid-template-columns:repeat(3,1fr);margin-top:26rpx}.order-grid view{display:flex;align-items:center;flex-direction:column;gap:6rpx}.order-icon{width:58rpx;height:48rpx}.order-grid view text:nth-child(2){font-size:29rpx;font-weight:800}.order-grid view text:last-child{color:#888;font-size:18rpx}.section-heading{margin:31rpx 5rpx 15rpx}.section-heading text:first-child{font-family:"PingFang SC",sans-serif;font-size:25rpx}.section-heading text:last-child{font-size:18rpx}.menu-card{border:0;background:transparent;box-shadow:none;overflow:visible}.menu-row{min-height:107rpx;margin-bottom:15rpx;padding:0 22rpx;border:1rpx solid #e6eef4;border-radius:23rpx;background:#fff;box-shadow:0 7rpx 20rpx rgba(60,91,117,.08)}.menu-icon{width:72rpx;height:72rpx;margin-right:17rpx;border-radius:17rpx}.menu-copy text:first-child{font-size:27rpx}.menu-copy text:last-child{font-size:19rpx}.logout{height:82rpx;margin-top:34rpx;border:0;background:#f1f5f3;color:#719083;font-size:24rpx}.bottom-nav{right:28rpx;bottom:20rpx;left:28rpx;grid-template-columns:repeat(3,1fr);height:84rpx;padding:10rpx 12rpx;border:0;border-radius:40rpx;background:linear-gradient(90deg,#12d8bd,#00b9a6);box-shadow:0 12rpx 28rpx rgba(0,161,141,.24)}.bottom-nav view{color:#dffff8;font-size:18rpx}.bottom-nav .active{color:#fff;background:none}.service-badge{display:grid;place-items:center;width:32rpx;height:32rpx;padding:0;border-radius:50%;background:#ff5c61;color:#fff;font-size:17rpx}
 </style>
 
 <style scoped lang="scss">
