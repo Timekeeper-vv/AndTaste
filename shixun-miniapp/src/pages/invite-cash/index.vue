@@ -9,6 +9,7 @@
     <view class="poster-wrap">
       <canvas canvas-id="posterCanvas" class="poster-canvas" :style="{ width: posterW + 'px', height: posterH + 'px' }"></canvas>
       <image src="/static/ui-design/activity/share-poster.png" mode="widthFix" class="poster-preview" />
+      <image src="/static/ui-design/activity/mini-code.png" mode="widthFix" class="qr-overlay" />
     </view>
     <canvas canvas-id="linkCanvas" class="link-canvas" :style="{ width: linkW + 'px', height: linkH + 'px' }"></canvas>
 
@@ -64,6 +65,9 @@ const posterW = 600
 const posterH = 929
 const linkW = 500
 const linkH = 367
+const qrX = 435
+const qrY = 706
+const qrSize = 87
 
 const balance = ref(0)
 const totalEarned = ref(0)
@@ -99,6 +103,7 @@ function drawPoster() {
   const ctx = uni.createCanvasContext('posterCanvas', instance?.proxy)
   const W = posterW, H = posterH
   ctx.drawImage('/static/ui-design/activity/share-poster.png', 0, 0, W, H)
+  ctx.drawImage('/static/ui-design/activity/mini-code.png', qrX, qrY, qrSize, qrSize)
   ctx.draw(false, () => {
     uni.canvasToTempFilePath({
       canvasId: 'posterCanvas',
@@ -195,6 +200,7 @@ onLoad(() => {
 .poster-canvas{position:fixed;left:-9999px;top:0}
 .link-canvas{position:fixed;left:-9999px;top:0}
 .poster-preview{display:block;width:100%}
+.qr-overlay{position:absolute;left:72.5%;top:76%;width:14.5%}
 .poster-placeholder{display:flex;align-items:center;justify-content:center;height:480rpx;color:#8a948e;font-size:24rpx}
 .share-actions{display:grid;grid-template-columns:1fr 1fr;gap:20rpx;margin-top:24rpx}
 .action{height:86rpx;margin:0;border-radius:44rpx;font-size:26rpx;font-weight:750;line-height:86rpx}.action::after{border:0}
