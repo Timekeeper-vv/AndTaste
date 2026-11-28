@@ -130,6 +130,7 @@ async function register() {
   if (form.phone && !validPhone(form.phone)) { uni.showToast({ title: '手机号格式不正确', icon: 'none' }); return }
   if (!validEmail(form.email)) { uni.showToast({ title: '邮箱格式不正确', icon: 'none' }); return }
   if (!/^\d{6}$/.test(emailCode.value)) { uni.showToast({ title: '请输入6位邮箱验证码', icon: 'none' }); return }
+  if (form.inviteCode && !/^[A-HJ-NP-Z2-9]{8}$/i.test(form.inviteCode)) { uni.showToast({ title: '邀请码格式不正确（8位字母数字）', icon: 'none' }); return }
   if (form.password.length < 12) { uni.showToast({ title: '密码至少需要 12 位', icon: 'none' }); return }
   if (form.password !== passwordAgain.value) { uni.showToast({ title: '两次输入的密码不一致', icon: 'none' }); return }
   if (!form.agreeDisclaimer || !form.agreeConfidentiality || !form.agreeContentPolicy || !form.realNameAcknowledged) {

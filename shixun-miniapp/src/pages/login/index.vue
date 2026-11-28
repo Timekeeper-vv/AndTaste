@@ -10,6 +10,7 @@
         <text>与</text>
         <text class="agreement-link" @tap="openLegal('privacy')">《隐私协议》</text>
       </view>
+      <view class="invite-row"><input v-model.trim="inviteCodeInput" class="input invite-input" maxlength="8" placeholder="邀请码（选填，注册双方各得积分）" placeholder-class="placeholder" /></view>
       <text class="password-link" @tap="showPasswordLogin = !showPasswordLogin">账号密码登录</text><view v-if="showPasswordLogin" class="password-login"><input v-model.trim="username" class="input" placeholder="用户名或邮箱" placeholder-class="placeholder" /><input v-model="password" class="input" password placeholder="密码" placeholder-class="placeholder" /><button class="primary" :loading="loading" @tap="login">登录并开始创作</button></view>
       <text v-if="fromWebview && wechatLoading" class="wechat-status">正在验证登录状态...</text>
       <view v-if="wechatPhoneRequired" class="wechat-phone-auth">
@@ -59,6 +60,7 @@ const wechatLoading = ref(false)
 const wechatPhoneRequired = ref(false)
 const wechatTermsAccepted = ref(false)
 const showPasswordLogin = ref(false)
+const inviteCodeInput = ref('')
 const bountyTasks = ref<any[]>([])
 const campaignLoading = ref(false)
 const displayedCampaigns = computed(() => bountyTasks.value)
@@ -80,6 +82,15 @@ function rememberInviteCode(value: unknown) {
 
 function launchInviteCode() {
   try { return String(uni.getLaunchOptionsSync()?.query?.inviteCode || '') } catch { return '' }
+}
+
+function validateInviteCode(value: string) {
+  return /^[A-HJ-NP-Z2-9]{8}$/.test(value)
+}
+
+function effectiveInviteCode() {
+  const typed = inviteCodeInput.value.trim().toUpperCase()
+  return typed || pendingInviteCode()
 }
 
 function finishLogin(session: any) {
@@ -144,12 +155,16 @@ async function wechatLogin() {
     uni.showToast({ title: '请先同意用户协议与隐私协议', icon: 'none' })
     return
   }
+  const inviteCode = effectiveInviteCode()
+  if (inviteCode && !validateInviteCode(inviteCode)) {
+    uni.showToast({ title: '邀请码格式不正确（8位字母数字）', icon: 'none' })
+    return
+  }
   wechatLoading.value = true
   try {
     const code = await miniProgramLoginCode()
     const data: Record<string, any> = { code }
     if (miniWebLoginSession.value) data.miniWebLoginSession = miniWebLoginSession.value
-    const inviteCode = pendingInviteCode()
     if (inviteCode) data.inviteCode = inviteCode
     const session = await request<any>('/api/users/wechat-login', { method: 'POST', data, header: { 'content-type': 'application/json', Authorization: '' } })
     finishLogin(session)
@@ -189,7 +204,7 @@ async function authorizeWechatPhone(event: any) {
   wechatLoading.value = true
   try {
     const loginCode = await miniProgramLoginCode()
-    const inviteCode = pendingInviteCode()
+    const inviteCode = effectiveInviteCode()
     const session = await request<any>('/api/users/wechat-phone-login', {
       method: 'POST',
       data: {
@@ -274,4 +289,5 @@ onLoad((query: Record<string, string> = {}) => {
 .campaign-art-frame{position:relative;display:flex;flex:0 0 150rpx;width:150rpx;height:130rpx;overflow:hidden;border-radius:18rpx;background:#e0f4ed}
 .campaign-art{position:absolute;top:0;right:0;bottom:0;left:0;display:block;width:100%;height:100%;border-radius:0}
 .agreement{flex-wrap:wrap;gap:8rpx}.agreement-link{color:#168b70;text-decoration:underline}
+.invite-row{margin:-4rpx 0 16rpx}.invite-input{height:76rpx;font-size:22rpx;letter-spacing:1rpx;text-transform:uppercase}
 </style>
