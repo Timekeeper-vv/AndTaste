@@ -129,7 +129,7 @@ class ConsumerPointsGrowthIntegrationTest {
         String code = invites.ensureCode(inviter.id());
         assertThat(code).hasSize(8);
 
-        assertThat(invites.bindOnRegistration(invitee.id(), code)).isTrue();
+        assertThat(invites.bindOnRegistration(invitee.id(), code, null, null)).isTrue();
         assertThat(balance(inviter.id())).isEqualByComparingTo("320");
         assertThat(balance(invitee.id())).isEqualByComparingTo("440");
         assertThat(jdbc.queryForObject(
@@ -143,14 +143,14 @@ class ConsumerPointsGrowthIntegrationTest {
                 .isEqualTo(200);
 
         // 同一账号不能重复绑定，也不会重复发放。
-        assertThat(invites.bindOnRegistration(invitee.id(), code)).isFalse();
+        assertThat(invites.bindOnRegistration(invitee.id(), code, null, null)).isFalse();
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM consumer_points_invite_record WHERE invitee_id=?", Integer.class, invitee.id())).isEqualTo(1);
         assertThat(balance(invitee.id())).isEqualByComparingTo("440");
 
         // 无效邀请码、自己邀请自己都不生效。
-        assertThat(invites.bindOnRegistration(createUser("growth-stranger").id(), "ZZZZZZZZ")).isFalse();
-        assertThat(invites.bindOnRegistration(inviter.id(), code)).isFalse();
+        assertThat(invites.bindOnRegistration(createUser("growth-stranger").id(), "ZZZZZZZZ", null, null)).isFalse();
+        assertThat(invites.bindOnRegistration(inviter.id(), code, null, null)).isFalse();
 
         var stats = invites.stats(inviter.id());
         assertThat(((Number) stats.get("invitedCount")).intValue()).isEqualTo(1);

@@ -334,7 +334,7 @@ build(){
   # shell glob; this keeps model-preview and any future static assets intact.
   cp -a "$FRONTEND_DIR/dist/." "$BACKEND_DIR/src/main/resources/static/"
   [ -f "$BACKEND_DIR/src/main/resources/static/payment-collection-qr.jpg" ] || die "静态资源同步失败：payment-collection-qr.jpg 未复制到 Spring Boot 目录"
-  info "构建 Spring Boot"; cd "$BACKEND_DIR"; chmod +x mvnw; ./mvnw -DskipTests clean package
+  info "构建 Spring Boot"; cd "$BACKEND_DIR"; chmod +x mvnw; ./mvnw -Dmaven.test.skip=true clean package
   find_jar; ok "应用构建完成：$JAR_FILE"
 }
 find_jar(){ JAR_FILE="$(find "$BACKEND_DIR/target" -maxdepth 1 -type f -name '*.jar' ! -name '*.original' ! -name '*sources.jar' | head -1 || true)"; [ -n "$JAR_FILE" ] || die "未找到Jar，请先执行 build"; }

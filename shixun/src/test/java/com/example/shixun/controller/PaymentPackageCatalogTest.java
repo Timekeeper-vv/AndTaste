@@ -1,5 +1,6 @@
 package com.example.shixun.controller;
 
+import com.example.shixun.service.ConsumerInviteCashService;
 import com.example.shixun.service.CreativeProjectService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -18,7 +19,8 @@ class PaymentPackageCatalogTest {
     void exposesTheCurrentPricingAndBonusCreditBreakdown() {
         PaymentController controller = new PaymentController(
                 mock(JdbcTemplate.class), new ObjectMapper(),
-                mock(PlatformTransactionManager.class), mock(CreativeProjectService.class));
+                mock(PlatformTransactionManager.class), mock(CreativeProjectService.class),
+                mock(ConsumerInviteCashService.class));
 
         @SuppressWarnings("unchecked")
         List<Map<String, Object>> packages = (List<Map<String, Object>>) controller.packages().get("items");
