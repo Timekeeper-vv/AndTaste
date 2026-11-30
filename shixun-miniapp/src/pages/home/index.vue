@@ -108,7 +108,7 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import { deleteConversation, getAssetPreviewAccess, getAssets, getConversations, getCredits, getProductionRequests, type ConversationSession } from '../../api/creative'
 import { apiUrl } from '../../api/client'
 import { getCommercialRequests } from '../../api/commercial'
@@ -532,6 +532,17 @@ async function buildPopupQueue() {
   }
   showNextPopup()
 }
+
+onShareAppMessage(() => ({
+  title: '来之间智造创作你的文创，注册双方都得积分',
+  path: user.value?.inviteCode ? `/pages/register/index?inviteCode=${encodeURIComponent(user.value.inviteCode)}` : '/pages/home/index',
+  imageUrl: '/static/ui-design/activity/share-link.jpg',
+}))
+onShareTimeline(() => ({
+  title: '来之间智造创作你的文创，注册双方都得积分',
+  query: user.value?.inviteCode ? `inviteCode=${encodeURIComponent(user.value.inviteCode)}` : '',
+  imageUrl: '/static/ui-design/activity/share-link.jpg',
+}))
 
 onShow(() => {
   user.value = getSession()?.user
