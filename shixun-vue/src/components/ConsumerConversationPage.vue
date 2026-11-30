@@ -11,7 +11,7 @@ import ConsumerWorksLibrary from './ConsumerWorksLibrary.vue'
 import ConsumerMarketplace from './ConsumerMarketplace.vue'
 import ConsumerCommercialWorkspace from './ConsumerCommercialWorkspace.vue'
 import CustomerSupportWidget from './CustomerSupportWidget.vue'
-import brandLogo from '../../../shixun-miniapp/src/static/ui-design/brand-logo.png'
+import brandLogo from '../assets/brand-logo.webp'
 
 const props = defineProps<{ currentUser: User }>()
 const emit = defineEmits<{ alert: [message: string, type?: 'success' | 'error']; logout: [] }>()

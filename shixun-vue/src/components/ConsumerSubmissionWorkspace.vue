@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { consumerApi as api, consumerJson as json, dateText, money, rows, validateZip } from '../utils/consumerApi'
-import productArt from '../../../shixun-miniapp/src/static/ui-design/product-making.jpg'
-import channelArt from '../../../shixun-miniapp/src/static/ui-design/channel-cooperation.jpg'
+import productArt from '../assets/product-making.jpg'
+import channelArt from '../assets/channel-cooperation.jpg'
 
 const props = defineProps<{ mode: 'personal' | 'museum_sale' }>()
 const emit = defineEmits<{ alert: [message: string, type?: 'success' | 'error']; pay: [record: any]; transfer: []; revise: [text: string] }>()
