@@ -1,6 +1,6 @@
 <template>
   <view class="page">
-    <view class="topbar"><view class="brand" @tap="changeContext"><image class="brand-seal" src="/static/ui-design/brand-logo.webp" mode="scaleToFill" /></view><view class="top-actions"><view v-if="loggedIn" class="credit-chip" @tap="go('/pages/recharge/index')"><text>⚡</text><text>{{ credits }}</text></view><view class="notice-entry"><text>♧</text><text v-if="loggedIn" class="notice-count">8</text></view><view class="profile-entry" @tap="openProfile"><text>◯</text></view></view></view>
+    <view class="topbar"><view class="brand" @tap="changeContext"><image class="brand-seal" src="/static/ui-design/brand-logo.png" mode="scaleToFill" /></view><view class="top-actions"><view v-if="loggedIn" class="credit-chip" @tap="go('/pages/recharge/index')"><text>⚡</text><text>{{ credits }}</text></view><view class="notice-entry"><text>♧</text><text v-if="loggedIn" class="notice-count">8</text></view><view class="profile-entry" @tap="openProfile"><text>◯</text></view></view></view>
 
     <scroll-view scroll-y class="page-scroll" :show-scrollbar="false">
       <view class="content">

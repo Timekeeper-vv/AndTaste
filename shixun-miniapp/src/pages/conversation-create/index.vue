@@ -28,7 +28,7 @@
       <AiGeneratedNotice class="ai-disclosure" compact description="对话建议、提示词和后续生成的图片、生产模拟图、3D 原型均可能由人工智能生成，仅供创作参考，商业使用前请人工复核。" />
 
       <view v-for="item in messages" :id="`message-${item.id}`" :key="item.id" class="message-row" :class="item.role">
-        <image v-if="item.role === 'assistant'" class="message-avatar assistant-avatar" src="/static/ui-design/brand-logo.webp" mode="scaleToFill" />
+        <image v-if="item.role === 'assistant'" class="message-avatar assistant-avatar" src="/static/ui-design/brand-logo.png" mode="scaleToFill" />
         <view class="message-content">
           <view class="message-meta"><text>{{ item.role === 'assistant' ? '之间智造' : userDisplayName }}</text><text v-if="item.role === 'assistant'">AI 助手</text></view>
           <view class="bubble" :class="{ 'image-bubble': item.imageUrl || item.imageAssetId }">
@@ -55,11 +55,11 @@
             </view>
           </view>
         </view>
-        <image v-if="item.role === 'user'" class="message-avatar user-avatar" src="/static/ui-design/brand-logo.webp" mode="scaleToFill" />
+        <image v-if="item.role === 'user'" class="message-avatar user-avatar" src="/static/ui-design/brand-logo.png" mode="scaleToFill" />
       </view>
 
       <view v-if="chatThinking" id="chat-thinking" class="thinking-row" aria-label="之间正在思考">
-        <image class="message-avatar assistant-avatar thinking-avatar" src="/static/ui-design/brand-logo.webp" mode="scaleToFill" />
+        <image class="message-avatar assistant-avatar thinking-avatar" src="/static/ui-design/brand-logo.png" mode="scaleToFill" />
         <view class="thinking-content">
           <view class="thinking-bubble">
             <view class="thinking-title-row"><text class="thinking-title">之间正在思考</text><view class="thinking-dots" aria-hidden="true"><view class="thinking-dot" /><view class="thinking-dot" /><view class="thinking-dot" /></view></view>

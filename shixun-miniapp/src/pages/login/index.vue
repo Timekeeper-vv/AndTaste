@@ -1,6 +1,6 @@
 <template>
   <view class="page">
-    <view class="brand-lockup"><image class="brand-seal" src="/static/ui-design/brand-logo.webp" mode="scaleToFill" /><text class="brand-name">之间智造</text><text class="brand-en">AND SMART MFG</text><text class="brand-slogan">把创意变成好产品</text></view>
+    <view class="brand-lockup"><image class="brand-seal" src="/static/ui-design/brand-logo.png" mode="scaleToFill" /><text class="brand-name">之间智造</text><text class="brand-en">AND SMART MFG</text><text class="brand-slogan">把创意变成好产品</text></view>
     <view class="card">
       <button class="phone-login-button" :loading="wechatLoading" :disabled="wechatLoading || wechatPhoneRequired" @tap="wechatLogin">手机号快捷登录</button>
       <view class="agreement">
