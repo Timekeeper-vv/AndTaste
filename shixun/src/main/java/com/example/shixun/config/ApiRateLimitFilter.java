@@ -108,6 +108,13 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
             // budget per authenticated user instead of sharing one proxy IP.
             return new Rule("creative-chat", 60, 60_000);
         }
+        if (path.matches("/api/creative/ai/assets/[^/]+/preview-access")
+                || path.matches("/api/creative/ai/assets/[^/]+/material-lab-access")) {
+            // 作品库/首页会为每件作品批量申请短时预览地址（读操作）。它不能和
+            // 生图、建模等真实算力请求共用同一个低频预算，否则一屏几十件作品
+            // 的缩略图加载就会触发 429「请求过于频繁」。
+            return new Rule("asset-preview-access", 600, 60_000);
+        }
         if (path.startsWith("/api/creative/ai/") || "/api/creative/ai".equals(path)) {
             return new Rule("creative-ai", 30, 60_000);
         }

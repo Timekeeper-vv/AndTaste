@@ -182,6 +182,10 @@ export const sendCustomerServiceMessage = (conversationId: number | string, cont
   { method: 'POST', data: { content }, header: { 'content-type': 'application/json' } },
 )
 
+export const getCustomerServiceUnread = () => request<{ unread: number }>(
+  '/api/customer-service/conversations/unread',
+)
+
 export interface CopyrightConsultationPayload {
   service: string
   note?: string
@@ -755,10 +759,25 @@ export const unlockSampleBulkProduction = (projectId: number | string, versionId
 )
 
 /** 申请只读、5 分钟有效且绑定单个作品的媒体访问地址。 */
-export const getAssetPreviewAccess = (assetId: number | string) => request<{ url?: string; previewUrl?: string; accessToken?: string; expiresIn?: number }>(
-  `/api/creative/ai/assets/${encodeURIComponent(String(assetId))}/preview-access`,
-  { method: 'POST' },
-)
+export interface AssetPreviewAccess { url?: string; previewUrl?: string; accessToken?: string; expiresIn?: number }
+
+// 作品列表和首页会为同一批作品反复申请预览地址，短时地址本身 5 分钟内都有效，
+// 缓存 4 分钟可以显著减少请求量，避免触发服务端限流，也让缩略图不再来回跳动。
+const previewAccessCache = new Map<string, { value: AssetPreviewAccess; expiresAt: number }>()
+const PREVIEW_ACCESS_TTL = 4 * 60 * 1000
+
+export const getAssetPreviewAccess = (assetId: number | string): Promise<AssetPreviewAccess> => {
+  const key = String(assetId)
+  const cached = previewAccessCache.get(key)
+  if (cached && Date.now() < cached.expiresAt) return Promise.resolve(cached.value)
+  return request<AssetPreviewAccess>(
+    `/api/creative/ai/assets/${encodeURIComponent(key)}/preview-access`,
+    { method: 'POST' },
+  ).then(value => {
+    previewAccessCache.set(key, { value, expiresAt: Date.now() + PREVIEW_ACCESS_TTL })
+    return value
+  })
+}
 export const getModelPreviewAccess = getAssetPreviewAccess
 
 export interface MaterialLabAccess {

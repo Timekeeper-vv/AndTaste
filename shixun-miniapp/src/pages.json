@@ -19,6 +19,7 @@
     { "path": "pages/invite-cash/index", "style": { "navigationBarTitleText": "邀请好友赚现金", "navigationBarBackgroundColor": "#f5f7f4" } },
     { "path": "pages/invite-cash/rules", "style": { "navigationBarTitleText": "邀请返现活动规则", "navigationBarBackgroundColor": "#f5f7f4" } },
     { "path": "pages/profile/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "个人中心", "navigationBarBackgroundColor": "#ffffff" } },
+    { "path": "pages/messages/index", "style": { "navigationStyle": "custom", "navigationBarTitleText": "消息通知", "navigationBarBackgroundColor": "#f7f7f3" } },
     { "path": "pages/preview/index", "style": { "navigationBarTitleText": "3D 模型预览" } },
     { "path": "pages/model-webview/index", "style": { "navigationBarTitleText": "3D 模型预览" } }
   ],
@@ -86,13 +87,12 @@
     {
       "root": "pages/activities",
       "pages": [
-        { "path": "index", "style": { "navigationBarTitleText": "积分活动", "navigationBarBackgroundColor": "#f5f7f4" } }
-      ]
-    },
-    {
-      "root": "pages/purpose",
-      "pages": [
-        { "path": "index", "style": { "navigationStyle": "custom" } }
+        { "path": "index", "style": { "navigationBarTitleText": "积分活动", "navigationBarBackgroundColor": "#f5f7f4" } },
+        { "path": "growth/index", "style": { "navigationBarTitleText": "成长", "navigationBarBackgroundColor": "#f5f7f4" } },
+        { "path": "redpacket/index", "style": { "navigationBarTitleText": "红包雨", "navigationBarBackgroundColor": "#f5f7f4" } },
+        { "path": "quiz/index", "style": { "navigationBarTitleText": "有奖竞答", "navigationBarBackgroundColor": "#f5f7f4" } },
+        { "path": "bounty/index", "style": { "navigationBarTitleText": "悬赏令", "navigationBarBackgroundColor": "#f5f7f4" } },
+        { "path": "checkin/index", "style": { "navigationBarTitleText": "每日签到", "navigationBarBackgroundColor": "#f5f7f4" } }
       ]
     },
     {

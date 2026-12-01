@@ -6,6 +6,9 @@ application-local.properties
 shixun-vue/public/generated/
 shixun-vue/public/uploads/
 
+.DS_Store
+**/.DS_Store
+
 .env
 logs/
 runtime/

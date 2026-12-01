@@ -31,3 +31,4 @@ export const getInviteCashAccount = () => request<any>('/api/creative/ai/invite-
 export const getInviteCashLedger = () => request<any[]>('/api/creative/ai/invite-cash/ledger')
 export const getInviteCashWithdrawals = () => request<any[]>('/api/creative/ai/invite-cash/withdrawals')
 export const withdrawInviteCash = () => request<any>('/api/creative/ai/invite-cash/withdraw', { method: 'POST' })
+export const getMiniProgramEntryCode = () => request<{ qrCodeDataUrl: string }>('/api/users/wechat-mini-entry/start', { method: 'POST' })

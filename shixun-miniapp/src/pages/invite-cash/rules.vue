@@ -41,7 +41,12 @@
         <text class="rule-body">专属邀请码长期有效，直至该账号邀请人数达到200人上限。</text>
         <text class="rule-body">平台在符合法律法规的前提下，有权对活动规则进行调整，调整后的规则将在小程序公告公示。</text>
       </view>
+      <view class="rule">
+        <text class="rule-title">8、活动时间</text>
+        <text class="rule-body">2026年12月1日——2027年5月31日</text>
+      </view>
     </view>
+    <text class="disclaimer">*本活动最终解释权归之间智造所有。</text>
   </view>
 </template>
 
@@ -55,4 +60,5 @@
 .rule{padding:26rpx 0;border-bottom:1rpx solid #edf0ed}.rule:last-child{border-bottom:0}
 .rule-title{display:block;font-size:27rpx;font-weight:800;color:#1b775e}
 .rule-body{display:block;margin-top:12rpx;color:#5b6b62;font-size:22rpx;line-height:1.7}
+.disclaimer{display:block;margin-top:26rpx;color:#8b958f;font-size:19rpx;text-align:center}
 </style>

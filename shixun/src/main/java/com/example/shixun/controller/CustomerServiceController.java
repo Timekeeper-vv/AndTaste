@@ -55,6 +55,20 @@ public class CustomerServiceController {
         return conversationDetail(((Number) rows.get(0).get("id")).longValue(), "user");
     }
 
+    /** Read-only unread count for the profile badge; must not mark messages as read. */
+    @GetMapping("/conversations/unread")
+    public Map<String, Object> unread(@RequestAttribute(name = JwtAuthenticationFilter.AUTHENTICATED_CLAIMS_ATTRIBUTE, required = false) JwtService.Claims principal) {
+        ensureTables();
+        Long userId = requireConsumer(principal);
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT id FROM customer_service_conversation WHERE user_id=? ORDER BY updated_at DESC LIMIT 1", userId);
+        if (rows.isEmpty()) return Map.of("unread", 0);
+        Long conversationId = ((Number) rows.get(0).get("id")).longValue();
+        Integer count = jdbc.queryForObject(
+                "SELECT COUNT(*) FROM customer_service_message WHERE conversation_id=? AND sender_type IN ('staff','assistant') AND read_by_user=0",
+                Integer.class, conversationId);
+        return Map.of("unread", count == null ? 0 : count);
+    }
+
     @GetMapping("/admin/conversations")
     public List<Map<String, Object>> adminConversations(@RequestAttribute(name = JwtAuthenticationFilter.AUTHENTICATED_CLAIMS_ATTRIBUTE, required = false) JwtService.Claims principal) {
         requireStaff(principal); ensureTables();

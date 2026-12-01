@@ -156,7 +156,7 @@ async function register() {
     uni.removeStorageSync('pending_invite_code')
     uni.showModal({
       title: '账号创建成功', content: '邮箱已验证，合规确认已记录。', showCancel: false, confirmText: '开始创作',
-      success: () => uni.reLaunch({ url: '/pages/purpose/index' }),
+      success: () => uni.reLaunch({ url: '/pages/home/index' }),
     })
   } catch (error: any) {
     uni.showToast({ title: error?.message || '注册失败，请稍后重试', icon: 'none' })

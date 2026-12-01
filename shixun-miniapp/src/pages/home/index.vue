@@ -1,6 +1,6 @@
 <template>
   <view class="page">
-    <view class="topbar"><view class="brand" @tap="changeContext"><image class="brand-seal" src="/static/ui-design/brand-logo.png" mode="scaleToFill" /></view><view class="top-actions"><view v-if="loggedIn" class="credit-chip" @tap="go('/pages/recharge/index')"><text>⚡</text><text>{{ credits }}</text></view><view class="notice-entry"><text>♧</text><text v-if="loggedIn" class="notice-count">8</text></view><view class="profile-entry" @tap="openProfile"><text>◯</text></view></view></view>
+    <view class="topbar"><view class="brand"><image class="brand-seal" src="/static/ui-design/brand-logo.png" mode="scaleToFill" /></view><view class="top-actions"><view v-if="loggedIn" class="credit-chip" @tap="go('/pages/recharge/index')"><image class="credit-icon" src="/static/ui-design/activity/points-bolt.png" mode="aspectFit" /><text>{{ credits }}</text></view><view class="notice-entry" @tap="go('/pages/messages/index')"><image class="notice-icon" src="/static/ui-design/activity/notice-bell.png" mode="aspectFit" /></view></view></view>
 
     <scroll-view scroll-y class="page-scroll" :show-scrollbar="false">
       <view class="content">
@@ -15,18 +15,12 @@
             <image class="banner-img" src="/static/ui-design/activity/banner-invite.jpg" mode="aspectFill" />
           </swiper-item>
           <swiper-item>
-            <view class="hero video-hero">
-              <view class="video-placeholder">
-                <view class="video-play"><text>▶</text></view>
-                <text class="video-title">宣传视频</text>
-                <text class="video-note">内容待提供</text>
-              </view>
-            </view>
+            <image class="banner-img" src="/static/ui-design/activity/banner-tutorial.jpg" mode="aspectFill" />
           </swiper-item>
         </swiper>
 
         <view class="section-head path-heading"><view><text>创意工坊</text></view><text class="history-link" @tap="openConversationHistory">历史对话 ›</text></view>
-        <view class="creation-entry primary-entry" @tap="startConversation"><view class="entry-copy"><view class="creation-title"><text>说出你的想法，让</text><text>创意</text><text>从这里开始…</text></view><scroll-view scroll-x class="chips"><view v-for="(chip, index) in ['食品饮品','文房器物','日用生活','创意工坊']" :key="chip" class="chip"><text class="chip-dot" :class="'chip-dot-' + (index % 4)">●</text><text class="chip-label">{{ chip }}</text></view></scroll-view><view class="prompt-input"><text class="prompt-placeholder">说说你想做什么...</text><text>→</text></view></view></view>
+        <view class="creation-entry primary-entry" @tap="startConversation"><view class="entry-copy"><view class="creation-title"><text>说出你的想法，让</text><text>创意</text><text>从这里开始…</text></view><scroll-view scroll-x class="chips"><view v-for="(chip, index) in ['食品饮品','文房器物','生活日用','潮流玩具']" :key="chip" class="chip"><text class="chip-dot" :class="'chip-dot-' + (index % 4)">●</text><text class="chip-label">{{ chip }}</text></view></scroll-view><view class="prompt-input"><image class="prompt-plus" src="/static/ui-design/activity/workshop-plus.png" mode="aspectFit" /><text class="prompt-placeholder">说说你想做什么...</text><image class="prompt-send" src="/static/ui-design/activity/workshop-upload.png" mode="aspectFit" /></view></view></view>
 
         <view class="secondary-entry-grid">
           <view class="creation-entry secondary-entry product-entry" @tap="openProductMaking">
@@ -53,11 +47,9 @@
       </view>
     </scroll-view>
 
-    <view class="bounty-float" @tap="openBounty">
-      <image class="bounty-float-img" src="/static/ui-design/activity/bounty-badge.webp" mode="aspectFit" />
-    </view>
+    <BountyFloat />
 
-    <view class="bottom-nav"><view class="nav-item active" @tap="refreshHome"><text class="nav-icon">⌂</text><text>首页</text></view><view class="nav-item works-tab" @tap="openWorks"><text class="nav-icon">▣</text><text>作品</text></view><view class="nav-item" @tap="openProfile"><text class="nav-icon">♙</text><text>我的</text></view></view>
+    <view class="bottom-nav"><view class="nav-item active" @tap="refreshHome"><image class="nav-icon" src="/static/ui-design/activity/tab-home.png" mode="aspectFit" /></view><view class="nav-item works-tab" @tap="openWorks"><image class="nav-icon" src="/static/ui-design/activity/tab-works.png" mode="aspectFit" /></view><view class="nav-item" @tap="openProfile"><image class="nav-icon" src="/static/ui-design/activity/tab-mine.png" mode="aspectFit" /></view></view>
 
     <view v-if="showOnboarding" class="spotlight-mask">
       <view class="spotlight-hole" :style="holeStyle"></view>
@@ -77,22 +69,23 @@
     </view>
 
     <view v-if="showSignupPopup" class="invite-popup-mask" @tap="closeSignupPopup">
-      <view v-if="signupReward === null" class="invite-popup" @tap.stop>
+      <image v-if="checkedInToday" class="popup-image" src="/static/ui-design/activity/activity-signup-calendar.png" mode="widthFix" @tap="closeSignupPopup" />
+      <view v-else-if="signupReward === null" class="invite-popup" @tap.stop>
         <text class="invite-popup-title">每日签到领积分</text>
         <text class="invite-popup-line">每日签到 +240 积分</text>
         <text class="invite-popup-line">连续满 7 天额外奖励 500 积分</text>
         <text class="invite-popup-note">※赠送积分 30 天内有效，快过期时会提醒你</text>
         <view class="invite-popup-primary" @tap="doSignup">立即签到</view>
       </view>
-      <image v-else class="popup-image" src="/static/ui-design/activity/activity-signup-calendar.webp" mode="widthFix" @tap="closeSignupPopup" />
+      <image v-else class="popup-image" src="/static/ui-design/activity/activity-signup-success.png" mode="widthFix" @tap="closeSignupPopup" />
     </view>
 
     <view v-if="showCollectPopup" class="invite-popup-mask" @tap="closeCollectPopup">
-      <image class="popup-image" src="/static/ui-design/activity/activity-collect-popup.webp" mode="widthFix" @tap="openCollectTasks" />
+      <image class="popup-image" src="/static/ui-design/activity/activity-collect-popup.png" mode="widthFix" @tap="openCollectTasks" />
     </view>
 
     <view v-if="showInvitePopup" class="invite-popup-mask" @tap="closeInvitePopup">
-      <image class="popup-image" src="/static/ui-design/activity/activity-invite-popup.webp" mode="widthFix" @tap="openInvitePoster" />
+      <image class="popup-image" src="/static/ui-design/activity/activity-invite-popup.png" mode="widthFix" @tap="openInvitePoster" />
     </view>
 
     <view v-if="showExpiringPopup" class="invite-popup-mask" @tap="closeExpiringPopup">
@@ -108,12 +101,14 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
+import { onLoad, onShareAppMessage, onShareTimeline, onShow } from '@dcloudio/uni-app'
 import { deleteConversation, getAssetPreviewAccess, getAssets, getConversations, getCredits, getProductionRequests, type ConversationSession } from '../../api/creative'
 import { apiUrl } from '../../api/client'
 import { getCommercialRequests } from '../../api/commercial'
 import { checkinToday, getActivityOverview, getBountyTasks } from '../../api/activities'
 import { getSession, requireSession } from '../../utils/session'
+import { markEntryPopupsShown, resetEntryPopups, shouldShowEntryPopups } from '../../utils/appEntry'
+import BountyFloat from '../../components/BountyFloat.vue'
 
 const user = ref(getSession()?.user)
 const credits = ref(0)
@@ -187,7 +182,7 @@ function openConversationHistory() {
 
 function openBounty() {
   if (!requireSession()) return
-  go('/pages/activities/index?tab=tasks')
+  go('/pages/activities/bounty/index')
 }
 
 function removeConversation(session: ConversationSession) {
@@ -241,7 +236,7 @@ function openWorks() {
 
 function openCommercial() {
   if (!requireSession()) return
-  go('/pages/channel-cooperation/index')
+  go('/pages/channel-upload/index')
 }
 
 function openProductMaking() {
@@ -260,7 +255,7 @@ function openProfile() {
 
 function openQuiz() {
   if (!requireSession()) return
-  go('/pages/activities/index?tab=quiz')
+  go('/pages/activities/quiz/index')
 }
 
 function openActivities() {
@@ -271,11 +266,6 @@ function openActivities() {
 function openInviteCash() {
   if (!requireSession()) return
   go('/pages/invite-cash/index')
-}
-
-function changeContext() {
-  if (!requireSession()) return
-  go('/pages/purpose/index')
 }
 
 function absoluteMediaUrl(value: string | undefined, assetId: string, accessToken?: string) {
@@ -363,7 +353,7 @@ async function promptDailyQuiz() {
         content: '完成 7 道选择题可获得 100 积分，现在开始吗？',
         confirmText: '开始答题',
         cancelText: '稍后再说',
-        success: result => { if (result.confirm) uni.navigateTo({ url: '/pages/activities/index?tab=quiz' }) },
+        success: result => { if (result.confirm) uni.navigateTo({ url: '/pages/activities/quiz/index' }) },
       })
     }
   } catch { /* A missing activity endpoint should not block the home page. */ }
@@ -377,6 +367,7 @@ const showSignupPopup = ref(false)
 const showCollectPopup = ref(false)
 const showExpiringPopup = ref(false)
 const signupReward = ref<number | null>(null)
+const checkedInToday = ref(true)
 const expiringAmount = ref(0)
 let popupQueue: string[] = []
 const onboardingStep = ref(0)
@@ -465,10 +456,9 @@ function openInviteRules() {
   showNextPopup()
 }
 
-const todayKey = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Shanghai' })
-
 function closeSignupPopup() {
   showSignupPopup.value = false
+  signupReward.value = null
   showNextPopup()
 }
 function closeCollectPopup() {
@@ -485,7 +475,7 @@ function closeInvitePopup() {
 }
 function openCollectTasks() {
   showCollectPopup.value = false
-  uni.navigateTo({ url: '/pages/activities/index?tab=tasks' })
+  uni.navigateTo({ url: '/pages/activities/bounty/index' })
   showNextPopup()
 }
 
@@ -504,10 +494,8 @@ function showNextPopup() {
   if (next === 'signup') {
     showSignupPopup.value = true
   } else if (next === 'collect') {
-    uni.setStorageSync(`smart_pig_collect_popup_${todayKey()}`, 1)
     showCollectPopup.value = true
   } else if (next === 'invite') {
-    uni.setStorageSync(`smart_pig_invite_cash_popup_${todayKey()}`, 1)
     showInvitePopup.value = true
   } else if (next === 'expiring') {
     showExpiringPopup.value = true
@@ -523,13 +511,17 @@ async function buildPopupQueue() {
     checkedIn = !!overview?.checkin?.checkedIn
     expiring = Number(overview?.pointsExpiring?.expiringAmount) || 0
   } catch { /* 获取失败不弹签到，避免打扰 */ }
-  if (!checkedIn) popupQueue.push('signup')
-  if (!uni.getStorageSync(`smart_pig_collect_popup_${todayKey()}`)) popupQueue.push('collect')
-  if (!uni.getStorageSync(`smart_pig_invite_cash_popup_${todayKey()}`)) popupQueue.push('invite')
+  checkedInToday.value = checkedIn
+  // 签到弹窗同样每次进入首页都弹；已签到时显示「已签到」状态。
+  popupQueue.push('signup')
+  // 征集（悬赏令）与邀请返现弹窗改为每次进入首页都弹，不再按天去重。
+  popupQueue.push('collect')
+  popupQueue.push('invite')
   if (expiring > 0) {
     expiringAmount.value = expiring
     popupQueue.push('expiring')
   }
+  markEntryPopupsShown()
   showNextPopup()
 }
 
@@ -544,13 +536,18 @@ onShareTimeline(() => ({
   imageUrl: '/static/ui-design/activity/share-link.jpg',
 }))
 
+// 每次页面被重新创建（冷启动、reLaunch、重新加载）都复位一次入口弹窗标记，
+// 保证重新进入首页时签到/征集/邀请弹窗能再弹；页内 navigateBack 不会触发 onLoad，故不重复。
+onLoad(() => resetEntryPopups())
+
 onShow(() => {
   user.value = getSession()?.user
   creatorMode.value = readCreatorMode()
+  // 只有「进入小程序」这一次才弹签到/征集/邀请弹窗，页内来回切换不重复弹。
   if (user.value && !uni.getStorageSync(ONBOARDING_KEY)) {
     onboardingStep.value = 0
     setTimeout(() => { showOnboarding.value = true; locateStep() }, 300)
-  } else if (user.value) {
+  } else if (user.value && shouldShowEntryPopups()) {
     void buildPopupQueue()
   }
   if (user.value) { void refreshHome(); void promptDailyQuiz() }
@@ -581,7 +578,7 @@ onShow(() => {
 .spotlight-nav{display:flex;align-items:center;gap:22rpx}
 .spotlight-prev{color:#5f7268;font-size:24rpx}
 .spotlight-next{display:flex;align-items:center;justify-content:center;min-width:160rpx;height:72rpx;padding:0 30rpx;border-radius:36rpx;background:#1b775e;color:#fff;font-size:26rpx;font-weight:700}
-.invite-popup-mask{position:fixed;inset:0;z-index:1300;display:flex;align-items:center;justify-content:center;padding:0 56rpx;background:rgba(15,28,22,.55)}
+.invite-popup-mask{position:fixed;inset:0;z-index:1300;display:flex;align-items:center;justify-content:center;padding:0 56rpx;background:rgba(15,28,22,.94)}
 .invite-popup{display:flex;width:100%;flex-direction:column;align-items:center;padding:44rpx 40rpx 38rpx;border-radius:28rpx;background:#fffdf8;box-shadow:0 24rpx 72rpx rgba(0,0,0,.28)}
 .invite-popup-title{color:#263d33;font-size:34rpx;font-weight:800;text-align:center;line-height:1.4}
 .invite-popup-line{margin-top:18rpx;color:#5f7268;font-size:23rpx;line-height:1.6;text-align:center}
@@ -598,7 +595,7 @@ onShow(() => {
 
 <style scoped lang="scss">
 .page{position:relative;min-height:100vh;overflow:hidden;background:#f7f7f3;color:#263d33}
-.topbar{position:relative;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:24rpx;height:calc(168rpx + env(safe-area-inset-top));padding:calc(76rpx + env(safe-area-inset-top)) 32rpx 12rpx;background:#f7f7f3;box-sizing:border-box}.brand{display:flex;align-items:center;min-width:0;gap:16rpx}.brand-seal{display:grid;place-items:center;width:56rpx;height:56rpx;flex:none;border-radius:16rpx;background:#264d3e;color:#f8f4e9;font-family:"Songti SC","STSong",serif;font-size:34rpx;font-weight:700}.brand-copy{display:flex;align-items:baseline;min-width:0;gap:12rpx}.brand-name{color:#263d33;font-size:32rpx;font-weight:750}.brand-subtitle{display:flex;overflow:hidden;align-items:center;gap:3rpx;color:#577466;font-size:18rpx;font-weight:700;white-space:nowrap}.brand-subtitle text:first-child{overflow:hidden;text-overflow:ellipsis}.brand-subtitle text:last-child{flex:none;font-size:25rpx;line-height:1}.top-actions{display:flex;align-items:center;gap:16rpx}.credit-chip{display:flex;align-items:baseline;gap:8rpx;padding:10rpx 12rpx;border:1rpx solid #dce3dc;border-radius:16rpx;background:#fbfcf9;color:#718078;font-size:19rpx}.credit-chip text:last-child{color:#416b56;font-size:24rpx;font-weight:750}.profile-entry{display:grid;place-items:center;width:56rpx;height:56rpx;flex:none;border:1rpx solid #dce3dc;border-radius:50%;background:#edf2ed;color:#416b56;font-size:22rpx;font-weight:750}
+.topbar{position:relative;z-index:3;display:flex;align-items:center;justify-content:flex-start;gap:24rpx;height:calc(168rpx + env(safe-area-inset-top));padding:calc(76rpx + env(safe-area-inset-top)) 32rpx 12rpx;background:#f7f7f3;box-sizing:border-box}.brand{display:flex;align-items:center;min-width:0;gap:16rpx}.brand-seal{display:grid;place-items:center;width:56rpx;height:56rpx;flex:none;border-radius:16rpx;background:#264d3e;color:#f8f4e9;font-family:"Songti SC","STSong",serif;font-size:34rpx;font-weight:700}.brand-copy{display:flex;align-items:baseline;min-width:0;gap:12rpx}.brand-name{color:#263d33;font-size:32rpx;font-weight:750}.brand-subtitle{display:flex;overflow:hidden;align-items:center;gap:3rpx;color:#577466;font-size:18rpx;font-weight:700;white-space:nowrap}.brand-subtitle text:first-child{overflow:hidden;text-overflow:ellipsis}.brand-subtitle text:last-child{flex:none;font-size:25rpx;line-height:1}.top-actions{display:flex;align-items:center;gap:16rpx}.credit-chip{display:flex;align-items:baseline;gap:8rpx;padding:10rpx 12rpx;border:1rpx solid #dce3dc;border-radius:16rpx;background:#fbfcf9;color:#718078;font-size:19rpx}.credit-chip text:last-child{color:#416b56;font-size:24rpx;font-weight:750}.profile-entry{display:grid;place-items:center;width:56rpx;height:56rpx;flex:none;border:1rpx solid #dce3dc;border-radius:50%;background:#edf2ed;color:#416b56;font-size:22rpx;font-weight:750}
 .page-scroll{height:calc(100vh - 168rpx - env(safe-area-inset-top));box-sizing:border-box}.content{padding:8rpx 32rpx calc(180rpx + env(safe-area-inset-bottom));box-sizing:border-box}.section-head{display:flex;align-items:center;justify-content:space-between;gap:16rpx;margin:32rpx 0 16rpx}.section-head>view{display:flex;align-items:baseline;min-width:0;gap:12rpx}.section-head>view text:first-child{color:#293f35;font-size:28rpx;font-weight:750}.section-head>view text:last-child{overflow:hidden;color:#8a968f;font-size:18rpx;text-overflow:ellipsis;white-space:nowrap}
 .hero{position:relative;display:flex;overflow:hidden;height:244rpx;border-radius:16rpx;background:#264d3e;color:#fffdf8}.hero-visual,.hero-fallback,.hero-visual-shade{position:absolute;top:0;right:0;bottom:0;width:40%;height:100%}.hero-visual{z-index:1}.hero-fallback{z-index:1;overflow:hidden;background:#315f4b}.hero-visual-shade{z-index:2;background:rgba(18,56,43,.32)}.hero-fallback::before{position:absolute;top:18rpx;right:14rpx;width:122rpx;height:190rpx;border:1rpx solid rgba(245,221,170,.48);border-radius:16rpx;content:"";transform:rotate(10deg)}.artifact-card{position:absolute;z-index:1;top:34rpx;right:30rpx;display:flex;width:104rpx;height:170rpx;align-items:center;justify-content:center;flex-direction:column;border:1rpx solid rgba(245,221,170,.72);border-radius:16rpx;background:#d3a65e;color:#244b3c;transform:rotate(9deg)}.artifact-card>text{font-family:"Songti SC","STSong",serif;font-size:58rpx;font-weight:700;line-height:1}.artifact-card>view{width:46rpx;height:3rpx;margin-top:12rpx;border-radius:3rpx;background:rgba(38,77,62,.58)}.artifact-card>view:last-child{width:28rpx;margin-top:7rpx}.hero-copy{position:relative;z-index:3;display:flex;width:65%;min-width:0;flex-direction:column;padding:30rpx 0 0 24rpx;box-sizing:border-box}.hero-kicker{color:#c9d8cd;font-size:18rpx;font-weight:650}.hero-title{margin-top:12rpx;color:#fffdf8;font-family:"Songti SC","STSong",serif;font-size:38rpx;font-weight:700;line-height:1.2;white-space:nowrap}.hero-description{margin-top:10rpx;color:#d7e2d9;font-size:19rpx;line-height:1.5;white-space:nowrap}.hero-link{display:flex;align-items:center;gap:6rpx;width:max-content;margin-top:15rpx;padding:7rpx 0;border-bottom:1rpx solid rgba(255,255,255,.45);color:#f6efdf;font-size:20rpx;font-weight:700}.hero-link text:last-child{font-size:28rpx;font-weight:400;line-height:1}.hero-caption{position:absolute;z-index:4;right:14rpx;bottom:12rpx;display:flex;align-items:center;gap:6rpx;color:#fffdf8;font-size:15rpx;font-weight:650;white-space:nowrap}.ai-dot{width:8rpx;height:8rpx;border-radius:50%;background:#d2a75d}
 .hero-swiper{height:244rpx;border-radius:16rpx;overflow:hidden}.quiz-hero{background:linear-gradient(120deg,#163e31,#2f7a63 60%,#3d9b7a)}
@@ -610,7 +607,7 @@ onShow(() => {
 </style>
 
 <style scoped lang="scss">
-.page{background:#fff;color:#202d29}.topbar{height:calc(118rpx + env(safe-area-inset-top));padding:calc(57rpx + env(safe-area-inset-top)) 32rpx 12rpx;background:#fff}.brand-seal{width:56rpx;height:56rpx;border-radius:16rpx}.brand-copy{display:none}.top-actions{gap:17rpx}.credit-chip{padding:10rpx 16rpx;border:0;border-radius:30rpx;background:#101615;color:#fff;font-size:20rpx}.credit-chip text:last-child{color:#fff;font-size:23rpx}.notice-entry{position:relative;display:grid;place-items:center;width:58rpx;height:58rpx;border:2rpx solid #0bc6a5;border-radius:50%;color:#08b99a;font-size:27rpx}.notice-count{position:absolute;right:-7rpx;top:-9rpx;display:grid;place-items:center;width:30rpx;height:30rpx;border-radius:50%;background:#ff5861;color:#fff;font-size:17rpx}.profile-entry{width:58rpx;height:58rpx;border:1rpx solid #dedede;border-radius:50%;background:#fff;color:#333;font-size:24rpx}.page-scroll{height:calc(100vh - 118rpx - env(safe-area-inset-top))}.content{padding:10rpx 32rpx calc(160rpx + env(safe-area-inset-bottom))}.hero{height:300rpx;border-radius:23rpx;background:linear-gradient(110deg,#eef7ff,#f4f7fb 58%,#fff0e4)}.hero-swiper{height:300rpx;border-radius:23rpx}.hero-gift{position:absolute;z-index:1;right:0;top:0;width:53%;height:100%}.hero-copy{padding:52rpx 0 0 27rpx}.hero-kicker{order:2;margin-top:24rpx;color:#172c43;font-size:19rpx}.hero-title{order:1;font-size:49rpx;color:#143259}.hero-description{order:3;color:#506278;font-size:22rpx}.hero-link{order:4;margin-top:17rpx;border:0;color:#1e6bd6;font-size:20rpx}.path-heading{margin-top:39rpx}.section-head>view text:first-child{font-family:"PingFang SC",sans-serif;color:#1f2523;font-size:31rpx}.history-link{color:#888;font-size:19rpx}.primary-entry{min-height:250rpx;padding:28rpx 28rpx;border:0;border-radius:24rpx;background:#fff;box-shadow:0 9rpx 25rpx rgba(66,94,87,.08)}.primary-entry .entry-copy>text:first-child{color:#252525;font-size:30rpx;font-weight:800}.primary-entry .entry-copy>text:first-child span{color:#256ee3}.prompt-input{display:flex;align-items:center;justify-content:space-between;margin-top:25rpx;padding:12rpx 13rpx 12rpx 27rpx;border-radius:50rpx;background:#f1f4f8;color:#a0a5aa;font-size:23rpx}.prompt-input text:last-child{display:grid;place-items:center;width:58rpx;height:58rpx;border-radius:50%;background:#2b65d5;color:#fff;font-size:38rpx;line-height:1}.chips{width:calc(100% + 12rpx);margin-top:22rpx;white-space:nowrap}.chip{display:inline-flex;align-items:center;flex:none;margin-right:28rpx;vertical-align:bottom}.chip-dot{font-size:13rpx;line-height:1}.chip-dot-0{color:#2f6fe0}.chip-dot-1{color:#f2994a}.chip-dot-2{color:#27c2a8}.chip-dot-3{color:#8b7cf6}.chip-label{margin-left:8rpx;color:#4a5250;font-size:20rpx;line-height:1.4}.secondary-entry-grid{gap:17rpx;margin-top:18rpx}.secondary-entry{position:relative;overflow:hidden;height:188rpx;border:0;border-radius:23rpx;padding:23rpx;background:#f7f7f7;box-shadow:none}.secondary-art{position:absolute;right:0;top:0;width:54%;height:48%;border-radius:0 23rpx 0 0}.product-entry{background:linear-gradient(180deg,#fff0dd,#f4f4f4)}.works-entry{background:linear-gradient(180deg,#dffaf4,#f4f4f4)}.secondary-entry .entry-copy{position:relative;z-index:2;margin-top:auto}.secondary-entry .entry-copy text:first-child{color:#efa441;font-size:27rpx}.works-entry .entry-copy text:first-child{color:#05aa96}.secondary-entry .entry-copy text:last-child{color:#555;font-size:18rpx}.secondary-entry .entry-copy text:nth-child(3){margin-top:5rpx;color:#888;font-size:17rpx}.secondary-arrow{display:none}.campaign-heading{margin-top:39rpx}.campaign-heading>text{color:#888;font-size:19rpx}.home-campaign{display:flex;align-items:center;gap:17rpx;margin-bottom:15rpx;padding:0;border-left:8rpx solid #07bfa0;border-radius:21rpx;background:#fff;box-shadow:0 8rpx 22rpx rgba(14,160,129,.1);overflow:hidden}.home-campaign-art{width:135rpx;height:135rpx;flex:none;border-radius:17rpx}.home-campaign-copy{display:flex;min-width:0;flex:1;flex-direction:column;gap:8rpx}.home-campaign-copy text:first-child{overflow:hidden;color:#2a332f;font-size:23rpx;font-weight:800;text-overflow:ellipsis;white-space:nowrap}.home-campaign-copy text:nth-child(2),.home-campaign-copy text:nth-child(3){color:#999;font-size:17rpx}.home-campaign-points{margin-right:12rpx;padding:8rpx 12rpx;border-radius:30rpx;background:#07bea0;color:#fff;font-size:19rpx;font-weight:800}.inspiration-head{display:flex;align-items:center;justify-content:space-between;margin:31rpx 0 16rpx;color:#222;font-size:29rpx;font-weight:800}.inspiration-head text:last-child{color:#888;font-size:19rpx;font-weight:400}.inspiration-scroll{width:calc(100% + 12rpx);margin-left:-6rpx;white-space:nowrap}.inspiration-card{display:inline-flex;overflow:hidden;width:185rpx;height:225rpx;margin:0 7rpx;border-radius:17rpx;background:#f6f6f6;vertical-align:top;flex-direction:column}.inspiration-card image,.inspiration-placeholder{display:block;width:100%;height:225rpx;background:#e9ecea}.inspiration-placeholder{display:grid;place-items:center;color:#9aac9f;font-size:25rpx}.inspiration-card>text{padding:9rpx 10rpx;color:#fff;font-size:18rpx;background:rgba(28,28,28,.55);transform:translateY(-38rpx)}.bottom-nav{right:28rpx;bottom:20rpx;left:28rpx;grid-template-columns:repeat(3,1fr);height:84rpx;padding:10rpx 12rpx;border:0;border-radius:40rpx;background:linear-gradient(90deg,#12d8bd,#00b9a6);box-shadow:0 12rpx 28rpx rgba(0,161,141,.24)}.nav-item{color:#dffff8;font-size:18rpx}.nav-icon{font-size:30rpx}.nav-item.active{color:#fff;background:none}.create-nav{display:none}
+.page{background:#fff;color:#202d29}.topbar{height:calc(118rpx + env(safe-area-inset-top));padding:calc(57rpx + env(safe-area-inset-top)) 32rpx 12rpx;background:#fff}.brand-seal{width:56rpx;height:56rpx;border-radius:16rpx}.brand-copy{display:none}.top-actions{gap:17rpx}.credit-chip{padding:10rpx 16rpx;border:0;border-radius:30rpx;background:#101615;color:#fff;font-size:20rpx}.credit-chip text:last-child{color:#fff;font-size:23rpx}.notice-entry{position:relative;display:grid;place-items:center;width:58rpx;height:58rpx;border:2rpx solid #0bc6a5;border-radius:50%;color:#08b99a;font-size:27rpx}.notice-count{position:absolute;right:-7rpx;top:-9rpx;display:grid;place-items:center;width:30rpx;height:30rpx;border-radius:50%;background:#ff5861;color:#fff;font-size:17rpx}.profile-entry{width:58rpx;height:58rpx;border:1rpx solid #dedede;border-radius:50%;background:#fff;color:#333;font-size:24rpx}.page-scroll{height:calc(100vh - 118rpx - env(safe-area-inset-top))}.content{padding:10rpx 32rpx calc(160rpx + env(safe-area-inset-bottom))}.hero{height:300rpx;border-radius:23rpx;background:linear-gradient(110deg,#eef7ff,#f4f7fb 58%,#fff0e4)}.hero-swiper{height:300rpx;border-radius:23rpx}.hero-gift{position:absolute;z-index:1;right:0;top:0;width:53%;height:100%}.hero-copy{padding:52rpx 0 0 27rpx}.hero-kicker{order:2;margin-top:24rpx;color:#172c43;font-size:19rpx}.hero-title{order:1;font-size:49rpx;color:#143259}.hero-description{order:3;color:#506278;font-size:22rpx}.hero-link{order:4;margin-top:17rpx;border:0;color:#1e6bd6;font-size:20rpx}.path-heading{margin-top:39rpx}.section-head>view text:first-child{font-family:"PingFang SC",sans-serif;color:#1f2523;font-size:31rpx}.history-link{color:#888;font-size:19rpx}.primary-entry{min-height:250rpx;padding:28rpx 28rpx;border:0;border-radius:24rpx;background:#fff;box-shadow:0 9rpx 25rpx rgba(66,94,87,.08)}.primary-entry .entry-copy>text:first-child{color:#252525;font-size:30rpx;font-weight:800}.primary-entry .entry-copy>text:first-child span{color:#256ee3}.prompt-input{display:flex;align-items:center;gap:14rpx;margin-top:25rpx;padding:10rpx 14rpx;border-radius:50rpx;background:#f1f4f8;color:#a0a5aa;font-size:23rpx}.prompt-placeholder{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prompt-plus,.prompt-send{display:block;width:52rpx;height:52rpx;flex:none}.chips{width:calc(100% + 12rpx);margin-top:22rpx;white-space:nowrap}.chip{display:inline-flex;align-items:center;flex:none;margin-right:28rpx;vertical-align:bottom}.chip-dot{font-size:13rpx;line-height:1}.chip-dot-0{color:#2f6fe0}.chip-dot-1{color:#f2994a}.chip-dot-2{color:#27c2a8}.chip-dot-3{color:#8b7cf6}.chip-label{margin-left:8rpx;color:#4a5250;font-size:20rpx;line-height:1.4}.secondary-entry-grid{gap:17rpx;margin-top:18rpx}.secondary-entry{position:relative;overflow:hidden;height:188rpx;border:0;border-radius:23rpx;padding:23rpx;background:#f7f7f7;box-shadow:none}.secondary-art{position:absolute;right:0;top:0;width:54%;height:48%;border-radius:0 23rpx 0 0}.product-entry{background:linear-gradient(180deg,#fff0dd,#f4f4f4)}.works-entry{background:linear-gradient(180deg,#dffaf4,#f4f4f4)}.secondary-entry .entry-copy{position:relative;z-index:2;margin-top:auto}.secondary-entry .entry-copy text:first-child{color:#efa441;font-size:27rpx}.works-entry .entry-copy text:first-child{color:#05aa96}.secondary-entry .entry-copy text:last-child{color:#555;font-size:18rpx}.secondary-entry .entry-copy text:nth-child(3){margin-top:5rpx;color:#888;font-size:17rpx}.secondary-arrow{display:none}.campaign-heading{margin-top:39rpx}.campaign-heading>text{color:#888;font-size:19rpx}.home-campaign{display:flex;align-items:center;gap:17rpx;margin-bottom:15rpx;padding:0;border-left:8rpx solid #07bfa0;border-radius:21rpx;background:#fff;box-shadow:0 8rpx 22rpx rgba(14,160,129,.1);overflow:hidden}.home-campaign-art{width:135rpx;height:135rpx;flex:none;border-radius:17rpx}.home-campaign-copy{display:flex;min-width:0;flex:1;flex-direction:column;gap:8rpx}.home-campaign-copy text:first-child{overflow:hidden;color:#2a332f;font-size:23rpx;font-weight:800;text-overflow:ellipsis;white-space:nowrap}.home-campaign-copy text:nth-child(2),.home-campaign-copy text:nth-child(3){color:#999;font-size:17rpx}.home-campaign-points{margin-right:12rpx;padding:8rpx 12rpx;border-radius:30rpx;background:#07bea0;color:#fff;font-size:19rpx;font-weight:800}.inspiration-head{display:flex;align-items:center;justify-content:space-between;margin:31rpx 0 16rpx;color:#222;font-size:29rpx;font-weight:800}.inspiration-head text:last-child{color:#888;font-size:19rpx;font-weight:400}.inspiration-scroll{width:calc(100% + 12rpx);margin-left:-6rpx;white-space:nowrap}.inspiration-card{display:inline-flex;overflow:hidden;width:185rpx;height:225rpx;margin:0 7rpx;border-radius:17rpx;background:#f6f6f6;vertical-align:top;flex-direction:column}.inspiration-card image,.inspiration-placeholder{display:block;width:100%;height:225rpx;background:#e9ecea}.inspiration-placeholder{display:grid;place-items:center;color:#9aac9f;font-size:25rpx}.inspiration-card>text{padding:9rpx 10rpx;color:#fff;font-size:18rpx;background:rgba(28,28,28,.55);transform:translateY(-38rpx)}.bottom-nav{right:28rpx;bottom:20rpx;left:28rpx;grid-template-columns:repeat(3,1fr);height:84rpx;padding:10rpx 12rpx;border:0;border-radius:40rpx;background:linear-gradient(90deg,#12d8bd,#00b9a6);box-shadow:0 12rpx 28rpx rgba(0,161,141,.24)}.nav-item{color:#dffff8;font-size:18rpx}.nav-icon{font-size:30rpx}.nav-item.active{color:#fff;background:none}.create-nav{display:none}
 </style>
 
 <style scoped lang="scss">
@@ -757,7 +754,7 @@ onShow(() => {
   left: 5%;
   width: 28.5%;
   height: 9%;
-  background: #fe7000;
+  background: #ff7d46;
 }
 
 .entry-title {
@@ -795,27 +792,8 @@ onShow(() => {
   display: block;
   width: 520rpx;
   max-width: 84vw;
-  border-radius: 28rpx;
-  background: #fff;
-  box-shadow: 0 24rpx 72rpx rgba(0, 0, 0, .28);
 }
-.bounty-float {
-  position: fixed;
-  right: 26rpx;
-  bottom: calc(170rpx + env(safe-area-inset-bottom));
-  z-index: 1200;
-  display: flex;
-  width: 128rpx;
-  height: 128rpx;
-  align-items: center;
-  justify-content: center;
-  overflow: hidden;
-  border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 12rpx 32rpx rgba(30, 80, 60, .22);
-}
-.bounty-float-img {
-  width: 100%;
-  height: 100%;
-}
+.credit-icon{display:block;width:24rpx;height:24rpx;flex:none}
+.notice-icon{display:block;width:38rpx;height:38rpx}
+.nav-icon{display:block;width:36rpx;height:60rpx}
 </style>

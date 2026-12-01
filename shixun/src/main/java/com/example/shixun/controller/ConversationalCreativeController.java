@@ -190,6 +190,15 @@ public class ConversationalCreativeController {
         Map<String, Object> input = body == null ? new LinkedHashMap<>() : new LinkedHashMap<>(body);
         String message = limit(text(input.get("message")), 1200);
         Map<String, Object> action = normalizeAction(input.get("action"));
+        // A category name typed as free text (for example "生活日用") is a
+        // category selection, not a product request. Bind it locally so the
+        // chat advances to the products inside that category instead of
+        // re-asking "先告诉我想做什么产品".
+        String typedCategory = null;
+        if (isFreeTextTurn(message, action)) {
+            typedCategory = matchCategorySelection(message, userId);
+            if (typedCategory != null) action = Map.of("type", "category", "value", typedCategory);
+        }
         Map<String, Object> brief = currentBrief(id, userId);
         boolean materialKnownBeforeTurn = !blank(text(brief.get("material")));
         boolean confirmationText = isGenerationConfirmationMessage(message);
@@ -244,7 +253,10 @@ public class ConversationalCreativeController {
                 : confirmationRequired ? "confirm_before_image"
                 : missingStage(brief);
         String reply = decision.reply;
-        if (templateUnavailable) reply = "没有灵感示例功能正在开发中，你可以先用文字描述或上传一张灵感图片开始创作。";
+        if (typedCategory != null && !templateUnavailable) {
+            reply = "好的，我看看「" + (catalog.isEmpty() ? typedCategory : categoryName(catalog.get(0)))
+                    + "」类目下有哪些产品，请从下面选一个吧。";
+        } else if (templateUnavailable) reply = "没有灵感示例功能正在开发中，你可以先用文字描述或上传一张灵感图片开始创作。";
         if (blank(reply)) reply = fallbackReply(brief, catalog, ready);
         if (addingDetail) {
             reply = "好的，请在下方补充想保留、想加强或需要避免的内容；我更新方案后会再请你确认。";
@@ -931,7 +943,16 @@ public class ConversationalCreativeController {
     }
 
     private boolean shouldApplyCreativeInput(String intent, String message, Map<String, Object> brief) {
-        if ("answer_question".equals(intent)) return false;
+        if ("answer_question".equals(intent)) {
+            // The planner can label a terse theme word such as "精灵" as a
+            // question and ask for the product without ever writing the theme
+            // to the brief. When the message does not read like a question and
+            // no inspiration has been captured yet, treat it as creative input
+            // so the theme is preserved and used for image generation.
+            return !blank(message) && blank(text(brief.get("inspiration")))
+                    && !isLikelyQuestion(message, brief)
+                    && !isCasualGreeting(message);
+        }
         if (Set.of("choose_product", "provide_inspiration", "provide_material", "provide_size", "edit_brief").contains(intent)) return true;
         if (blank(message)) return false;
         String value = message.trim();
@@ -945,6 +966,13 @@ public class ConversationalCreativeController {
         if (explicitCreation) return true;
         return !value.matches(".*(什么|怎么|如何|为什么|哪个好|哪些|是否|能不能|可以吗|推荐吗|吗[？?]?$|[？?]$).*")
                 && value.matches(".*(设计|生成|创作|制作).*");
+    }
+
+    private boolean isCasualGreeting(String message) {
+        if (blank(message)) return false;
+        String value = message.trim().replaceAll("[\\s，。！!？?、~～…]+", "");
+        return !value.isEmpty()
+                && value.matches("(?i)(你好|您好|哈喽|嗨|hello|hi|在吗|在不在|谢谢|感谢|好的|好|嗯|哦|知道了|收到|明白|ok)");
     }
 
     private void applyDecision(Map<String, Object> brief, PlannerDecision decision, long userId) {
@@ -1164,6 +1192,37 @@ public class ConversationalCreativeController {
                 "SELECT COUNT(*) FROM selection_category WHERE category_key=? AND enabled=1 AND review_status='approved'",
                 Integer.class, categoryKey);
         return count != null && count > 0;
+    }
+
+    /**
+     * Maps a category display name or category key typed as free text (for
+     * example "生活日用" or "daily") back to its category key. This makes a
+     * category name entered in the composer advance the flow the same way as
+     * tapping a category chip, instead of being mistaken for a product name.
+     */
+    private String matchCategorySelection(String input, long userId) {
+        if (blank(input)) return null;
+        String normalized = input.trim().replaceAll("\\s+", "");
+        // Only short, category-like inputs are treated as a category choice;
+        // a full sentence such as "帮我做一个马克杯" must still go through the
+        // planner so its product and inspiration are not discarded.
+        if (normalized.length() > 8) return null;
+        List<Map<String, Object>> exact = jdbc.queryForList(
+                "SELECT category_key FROM selection_category WHERE enabled=1 AND review_status='approved' AND (name=? OR category_key=?) LIMIT 1",
+                normalized, normalized);
+        if (!exact.isEmpty()) return text(exact.get(0).get("category_key"));
+        List<Map<String, Object>> all = jdbc.queryForList(
+                "SELECT category_key,name FROM selection_category WHERE enabled=1 AND review_status='approved' ORDER BY CHAR_LENGTH(name) DESC");
+        if (normalized.length() < 2) return null;
+        for (Map<String, Object> row : all) {
+            String name = text(row.get("name"));
+            if (name == null) continue;
+            String compact = name.replaceAll("\\s+", "");
+            if (!compact.isEmpty() && (normalized.contains(compact) || compact.contains(normalized))) {
+                return text(row.get("category_key"));
+            }
+        }
+        return null;
     }
 
     private boolean isSystemPlaceholder(String value) {

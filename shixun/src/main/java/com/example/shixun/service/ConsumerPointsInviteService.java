@@ -19,7 +19,7 @@ import java.util.Map;
 /**
  * Invite-a-friend rewards. The invitee binds at registration time (one
  * binding per account, enforced by a unique key), the inviter receives 80
- * points and the invitee 200 points, matching the published points rules.
+ * points and the invitee's 240 registration points come from initial-balance.
  *
  * <p>Binding runs in its own transaction: an invalid, expired, or even
  * colliding code must never fail the surrounding registration.</p>
@@ -28,11 +28,12 @@ import java.util.Map;
 public class ConsumerPointsInviteService {
     private static final Logger log = LoggerFactory.getLogger(ConsumerPointsInviteService.class);
     public static final int INVITER_POINTS = 80;
-    public static final int INVITEE_POINTS = 200;
+    /** 新用户注册赠送积分（由 initial-balance 统一发放，此处仅用于前端展示）。 */
+    public static final int INVITEE_REGISTRATION_POINTS = 240;
     /** 单个账号最多成功绑定的被邀请好友数量上限。 */
     public static final int MAX_INVITEES = 200;
     /** 单个账号每日最多成功绑定的被邀请好友数量上限。 */
-    public static final int DAILY_MAX_INVITEES = 5;
+    public static final int DAILY_MAX_INVITEES = 3;
     private static final String ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
     private static final int CODE_LENGTH = 8;
     private static final SecureRandom RANDOM = new SecureRandom();
@@ -80,7 +81,7 @@ public class ConsumerPointsInviteService {
                 "SELECT MAX(created_at) FROM consumer_points_invite_record WHERE inviter_id=?", Timestamp.class, userId);
         out.put("lastInvitedAt", lastRows.isEmpty() ? null : lastRows.get(0));
         out.put("inviterPoints", INVITER_POINTS);
-        out.put("inviteePoints", INVITEE_POINTS);
+        out.put("inviteePoints", INVITEE_REGISTRATION_POINTS);
         return out;
     }
 
@@ -114,12 +115,12 @@ public class ConsumerPointsInviteService {
                 if (isRecentlyDeletedUser(phone, openid)) return false;
                 try {
                     jdbc.update("INSERT INTO consumer_points_invite_record (inviter_id,invitee_id,invite_code,inviter_points,invitee_points) VALUES (?,?,?,?,?)",
-                            inviterId, inviteeUserId, code, INVITER_POINTS, INVITEE_POINTS);
+                            inviterId, inviteeUserId, code, INVITER_POINTS, 0);
                 } catch (DuplicateKeyException duplicate) {
                     return false;
                 }
                 rewards.grant(inviterId, INVITER_POINTS, "邀请好友注册奖励");
-                rewards.grant(inviteeUserId, INVITEE_POINTS, "接受好友邀请注册奖励");
+                // 被邀请人注册即得 240 积分（initial-balance 统一发放），此处不重复发放。
                 return true;
             }));
         } catch (RuntimeException error) {

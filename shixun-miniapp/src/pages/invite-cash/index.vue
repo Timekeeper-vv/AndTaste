@@ -8,8 +8,8 @@
 
     <view class="poster-wrap">
       <canvas canvas-id="posterCanvas" class="poster-canvas" :style="{ width: posterW + 'px', height: posterH + 'px' }"></canvas>
-      <image src="/static/ui-design/activity/share-poster.jpg" mode="widthFix" class="poster-preview" />
-      <image src="/static/ui-design/activity/mini-code.png" mode="widthFix" class="qr-overlay" />
+      <image v-if="posterImage" :src="posterImage" mode="widthFix" class="poster-preview" />
+      <image v-else src="/static/ui-design/activity/share-poster-1.jpg" mode="widthFix" class="poster-preview" />
     </view>
     <canvas canvas-id="linkCanvas" class="link-canvas" :style="{ width: linkW + 'px', height: linkH + 'px' }"></canvas>
 
@@ -51,7 +51,7 @@
 <script setup lang="ts">
 import { ref, getCurrentInstance } from 'vue'
 import { onLoad, onShareAppMessage, onShareTimeline } from '@dcloudio/uni-app'
-import { getInviteCashAccount, getInviteCashLedger, getInviteCashWithdrawals, withdrawInviteCash } from '../../api/activities'
+import { getInviteCashAccount, getInviteCashLedger, getInviteCashWithdrawals, withdrawInviteCash, getMiniProgramEntryCode } from '../../api/activities'
 import { requireSession } from '../../utils/session'
 
 const instance = getCurrentInstance()
@@ -99,11 +99,36 @@ async function load() {
   try { withdrawals.value = await getInviteCashWithdrawals() } catch { withdrawals.value = [] }
 }
 
-function drawPoster() {
+const posterBackgrounds = [
+  '/static/ui-design/activity/share-poster-1.jpg',
+  '/static/ui-design/activity/share-poster-2.jpg',
+  '/static/ui-design/activity/share-poster-3.jpg',
+]
+
+function writeQrToTempFile(dataUrl: string): string {
+  const base64 = String(dataUrl).replace(/^data:image\/[a-zA-Z]+;base64,/, '')
+  const wxAny = (globalThis as any).wx
+  const dir = (wxAny && wxAny.env && wxAny.env.USER_DATA_PATH) || ''
+  const path = `${dir}/mini-entry-code-${Date.now()}.png`
+  uni.getFileSystemManager().writeFileSync(path, base64, 'base64')
+  return path
+}
+
+async function drawPoster() {
+  const posterBg = posterBackgrounds[Math.floor(Math.random() * posterBackgrounds.length)]
+  let qrPath = '/static/ui-design/activity/mini-code.png'
+  try {
+    const result = await getMiniProgramEntryCode()
+    if (result?.qrCodeDataUrl) qrPath = writeQrToTempFile(result.qrCodeDataUrl)
+  } catch { /* 后端未生成小程序码时回退到静态码 */ }
+
   const ctx = uni.createCanvasContext('posterCanvas', instance?.proxy)
   const W = posterW, H = posterH
-  ctx.drawImage('/static/ui-design/activity/share-poster.jpg', 0, 0, W, H)
-  ctx.drawImage('/static/ui-design/activity/mini-code.png', qrX, qrY, qrSize, qrSize)
+  ctx.drawImage(posterBg, 0, 0, W, H)
+  // 盖住原海报右下角的示例二维码，再放我们自己的小程序码
+  ctx.setFillStyle('#ffffff')
+  ctx.fillRect(qrX - 5, qrY - 5, qrSize + 10, qrSize + 10)
+  ctx.drawImage(qrPath, qrX, qrY, qrSize, qrSize)
   ctx.draw(false, () => {
     uni.canvasToTempFilePath({
       canvasId: 'posterCanvas',
