@@ -56,6 +56,61 @@ public class ConversationalCreativeController {
     private static final Pattern NAMED_DIMENSION_PATTERN = Pattern.compile(
             "(?i)(?:长|宽|高|厚|直径|口径)[^。；，,]{0,48}\\d{1,4}(?:\\.\\d+)?\\s*(?:mm|毫米|cm|厘米|m|米|in|英寸)");
 
+    /**
+     * 材质同义词库：用户口语说法 → 标准材质名。顺序按「具体 > 笼统」排列，
+     * 避免「锌合金/不锈钢/铝合金」被降级成「合金」。仅做包含匹配；单字词只在
+     * 输入很短时才命中，防止误伤长句。
+     */
+    private static final String[][] MATERIAL_SYNONYMS = {
+            {"水晶超柔", "水晶超柔"}, {"食品级硅胶", "硅胶"}, {"锌合金", "锌合金"}, {"铝合金", "合金"},
+            {"不锈钢", "不锈钢"}, {"有机玻璃", "亚克力"}, {"亚克力", "亚克力"}, {"牛皮纸", "牛皮纸"},
+            {"磁性材料", "磁性材料"}, {"磁吸", "磁性材料"}, {"超柔", "超柔"},
+            {"羊毛", "毛线"}, {"羊绒", "毛线"}, {"针织", "毛线"}, {"毛线", "毛线"},
+            {"羊毛毡", "毛毡"}, {"毛毡", "毛毡"}, {"绒毛", "毛绒"}, {"毛绒", "毛绒"},
+            {"纯棉", "棉布"}, {"亚麻", "棉布"}, {"麻布", "帆布"}, {"棉布", "棉布"}, {"棉", "棉布"},
+            {"帆布", "帆布"}, {"布艺", "布艺"},
+            {"真皮", "皮革"}, {"仿皮", "皮革"}, {"PU", "皮革"}, {"皮革", "皮革"}, {"皮", "皮革"},
+            {"瓷器", "陶瓷"}, {"陶土", "陶瓷"}, {"陶瓷", "陶瓷"}, {"瓷", "陶瓷"}, {"陶", "陶瓷"},
+            {"合金", "合金"}, {"金属", "合金"}, {"铜", "合金"}, {"铁", "合金"}, {"铝", "合金"},
+            {"软胶", "硅胶"}, {"橡胶", "硅胶"}, {"硅胶", "硅胶"},
+            {"实木", "木材"}, {"原木", "木材"}, {"竹木", "木材"}, {"木头", "木材"}, {"木质", "木质"}, {"木材", "木材"}, {"竹", "木材"}, {"木", "木材"},
+            {"铜版纸", "纸质"}, {"卡纸", "纸质"}, {"纸板", "纸质"}, {"纸质", "纸质"}, {"纸", "纸质"},
+            {"琉璃", "玻璃"}, {"水晶", "玻璃"}, {"玻璃", "玻璃"},
+            {"搪胶", "树脂"}, {"树脂", "树脂"},
+            {"塑料", "PVC"}, {"PVC", "PVC"},
+    };
+
+    /**
+     * 品类同义词库：用户口语说法 → 品类 key（与 selection_category.category_key 一致）。
+     * 仅做精确匹配，避免「含」字误命中长句；长词在前便于阅读与维护。
+     */
+    private static final String[][] CATEGORY_SYNONYMS = {
+            {"食品饮品", "food"}, {"生活日用", "daily"}, {"日用百货", "daily"}, {"家居日用", "daily"},
+            {"生活用品", "daily"}, {"日用品", "daily"}, {"家居用品", "daily"}, {"日用生活", "daily"},
+            {"文房器物", "stationery"}, {"文具用品", "stationery"}, {"办公用品", "stationery"}, {"学习用品", "stationery"},
+            {"潮流玩具", "toy"}, {"毛绒玩具", "toy"},
+            {"旅游纪念", "souvenir"}, {"伴手礼", "souvenir"}, {"文创礼品", "souvenir"}, {"纪念品", "souvenir"},
+            {"餐具厨具", "tableware"}, {"咖啡具", "tableware"}, {"茶具", "tableware"},
+            {"贵金属饰品", "precious"}, {"贵金属", "precious"},
+            {"手工艺", "craft"}, {"手工制品", "craft"}, {"工艺品", "craft"},
+            {"服装服饰", "apparel"}, {"饰品", "accessory"}, {"服饰", "apparel"}, {"配饰", "accessory"},
+            {"食品", "food"}, {"饮品", "food"}, {"饮料", "food"}, {"零食", "food"}, {"美食", "food"}, {"小吃", "food"},
+            {"文具", "stationery"}, {"文房", "stationery"}, {"纸品", "stationery"}, {"笔类", "stationery"},
+            {"日用", "daily"}, {"家居", "daily"}, {"日杂", "daily"},
+            {"玩具", "toy"}, {"潮玩", "toy"}, {"手办", "toy"}, {"盲盒", "toy"}, {"玩偶", "toy"},
+            {"餐具", "tableware"}, {"餐厨", "tableware"}, {"厨具", "tableware"}, {"杯壶", "tableware"}, {"水具", "tableware"},
+            {"礼品", "souvenir"}, {"首饰", "accessory"}, {"挂件", "accessory"}, {"耳饰", "accessory"},
+            {"服装", "apparel"}, {"衣物", "apparel"}, {"箱包", "apparel"}, {"帽子", "apparel"}, {"围巾", "apparel"},
+            {"摆件", "craft"}, {"雕塑", "craft"}, {"金银", "precious"}, {"珠宝", "precious"}, {"金饰", "precious"}, {"银饰", "precious"},
+    };
+
+    /**
+     * 具体材质名（未收录进同义词库的复合词，如「樱桃木/红木/青花瓷/和田玉/羊皮/黄铜」），
+     * 结尾为常见材质字、前缀为 1~4 个汉字。命中时保留原名，避免折叠成泛称。
+     */
+    private static final Pattern SPECIFIC_MATERIAL_PATTERN = Pattern.compile(
+            "^[\\u4e00-\\u9fa5]{1,3}(木|竹|瓷|陶|玉|石|岩|皮|革|铜|铁|钢|铝|金|银|麻|棉|丝|绒|毛|纸|胶|脂|晶|璃)");
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
     private final SiliconFlowChatService siliconFlow;
@@ -211,9 +266,17 @@ public class ConversationalCreativeController {
         String actionType = text(action.get("type"));
         boolean structuredAction = !action.isEmpty() && !"text".equals(actionType);
         boolean directQuestion = !structuredAction && !confirmationText && isLikelyQuestion(message, brief);
-        PlannerDecision decision = (isGenerationConfirmationAction(action) || confirmationText || editTarget != null || structuredAction)
-                ? new PlannerDecision("", Map.of(), "", "")
-                : directQuestion ? answerQuestionTurn(message, brief, catalog) : planTurn(message, action, brief, catalog);
+        PlannerDecision decision;
+        if (isGenerationConfirmationAction(action) || confirmationText || editTarget != null || structuredAction) {
+            decision = new PlannerDecision("", Map.of(), "", "");
+        } else if (directQuestion) {
+            decision = answerQuestionTurn(message, brief, catalog);
+        } else {
+            // 本地规则优先：明确的材质/尺寸答案先在本地确定性识别，避免短词被模型误判；
+            // 无法本地确定时才交给大模型 planTurn。
+            PlannerDecision local = localDecision(message, brief, catalog);
+            decision = local != null ? local : planTurn(message, action, brief, catalog);
+        }
         boolean creativeInput = structuredAction || shouldApplyCreativeInput(decision.intent, message, brief);
         if (creativeInput || confirmationText || isGenerationConfirmationAction(action)) {
             applyGenerationConfirmationState(brief, action, message);
@@ -593,16 +656,25 @@ public class ConversationalCreativeController {
     private String extractExplicitMaterial(String input) {
         if (blank(input)) return null;
         String normalized = input.trim().replaceAll("\\s+", "").toLowerCase(Locale.ROOT);
-        String[] materialTokens = {
-                // Match specific materials before their broader aliases. For
-                // example, “锌合金” must not be reduced to “合金”.
-                "水晶超柔", "锌合金", "不锈钢", "亚克力", "牛皮纸", "磁性材料",
-                "超柔", "毛线", "毛绒", "毛毡", "布艺", "棉布", "帆布",
-                "合金", "陶瓷", "硅胶", "木质", "木材", "纸质",
-                "玻璃", "树脂", "PVC", "皮革"
-        };
-        for (String token : materialTokens) {
-            if (normalized.contains(token.toLowerCase(Locale.ROOT))) return token;
+        String trimmed = input.trim();
+        // 1) 已知同义词（具体 > 笼统），多字词优先命中
+        for (String[] pair : MATERIAL_SYNONYMS) {
+            String synonym = pair[0].toLowerCase(Locale.ROOT);
+            if (synonym.length() >= 2 && normalized.contains(synonym)) return pair[1];
+        }
+        // 2) 从输入开头识别具体材质（樱桃木/红木/青花瓷/和田玉/羊皮/黄铜等）并保留原名，
+        //    不折叠成泛称（如「樱桃木」不应被降级成「木材」）。用 lookingAt 匹配开头，
+        //    以便从「和田玉杯垫」这类“材质+产品”组合里抽出「和田玉」。
+        Matcher specificMatcher = SPECIFIC_MATERIAL_PATTERN.matcher(trimmed);
+        if (specificMatcher.lookingAt()) {
+            return specificMatcher.group();
+        }
+        // 3) 单字材质（木/瓷/皮/纸等）仅在输入很短时命中，避免误伤长句。
+        if (normalized.length() <= 3) {
+            for (String[] pair : MATERIAL_SYNONYMS) {
+                String synonym = pair[0].toLowerCase(Locale.ROOT);
+                if (synonym.length() == 1 && normalized.contains(synonym)) return pair[1];
+            }
         }
         return null;
     }
@@ -856,6 +928,38 @@ public class ConversationalCreativeController {
         brief.remove("productSize");
         brief.remove("sizeRecommended");
         brief.remove("sizeRecommendation");
+    }
+
+    /**
+     * 本地确定性兜底：当自由输入是一句明确的「材质答案」或「尺寸答案」时，直接本地识别并
+     * 跳过 LLM，避免短词（例如「瓷器」「60」）被大模型误判成普通咨询或主题。返回 null 表示
+     * 无法本地确定，交由 {@link #planTurn} 处理。
+     */
+    private PlannerDecision localDecision(String message, Map<String, Object> brief, List<Map<String, Object>> catalog) {
+        if (blank(message)) return null;
+        String value = message.trim();
+        if (blank(text(brief.get("productKey")))) return null;
+        // 材质答案：材质未定，且输入较短并含明确材质词
+        if (blank(text(brief.get("material")))) {
+            String material = matchMaterial(text(brief.get("materialOptions")), value);
+            if (material == null) material = extractExplicitMaterial(value);
+            if (material != null && value.length() <= 24) {
+                Map<String, Object> fields = new LinkedHashMap<>();
+                fields.put("material", material);
+                return new PlannerDecision("", fields, "provide_material", "");
+            }
+        }
+        // 尺寸答案：材质已定、尺寸未定，且输入是明确尺寸或「尺寸阶段」的裸数字
+        if (!blank(text(brief.get("material"))) && blank(text(brief.get("productSize")))) {
+            String size = extractProductSize(value);
+            if (size == null && hasRequiredFieldsBeforeSize(brief)) size = extractBareNumericSize(value);
+            if (size != null && value.length() <= 96) {
+                Map<String, Object> fields = new LinkedHashMap<>();
+                fields.put("productSize", size);
+                return new PlannerDecision("", fields, "provide_size", "");
+            }
+        }
+        return null;
     }
 
     private PlannerDecision planTurn(String message, Map<String, Object> action, Map<String, Object> brief,
@@ -1206,7 +1310,12 @@ public class ConversationalCreativeController {
         // Only short, category-like inputs are treated as a category choice;
         // a full sentence such as "帮我做一个马克杯" must still go through the
         // planner so its product and inspiration are not discarded.
-        if (normalized.length() > 8) return null;
+        if (normalized.length() > 12) return null;
+        // 1) 品类同义词精确命中（例如「日用品/家居/潮玩/伴手礼」）
+        for (String[] pair : CATEGORY_SYNONYMS) {
+            if (pair[0].equals(normalized) && isKnownCategory(pair[1])) return pair[1];
+        }
+        // 2) 数据库精确命中（品类名或品类 key）
         List<Map<String, Object>> exact = jdbc.queryForList(
                 "SELECT category_key FROM selection_category WHERE enabled=1 AND review_status='approved' AND (name=? OR category_key=?) LIMIT 1",
                 normalized, normalized);
