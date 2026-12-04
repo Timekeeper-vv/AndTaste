@@ -41,6 +41,9 @@ import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.server.ResponseStatusException;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.math.BigDecimal;
@@ -70,6 +73,8 @@ import java.util.zip.ZipOutputStream;
 @RestController
 @RequestMapping("/api/creative/ai")
 public class CreativeAiController {
+    private static final Logger log = LoggerFactory.getLogger(CreativeAiController.class);
+
     private static final String GENERATED_IMAGE_TITLE = "之间智造效果图";
 
     /**
@@ -252,13 +257,28 @@ public class CreativeAiController {
     @ExceptionHandler({IllegalArgumentException.class, IllegalStateException.class})
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Map<String,Object> businessError(RuntimeException e) {
+        log.error("创作接口业务异常", e);
         return Map.of("success", false, "message", e.getMessage() == null ? "请求处理失败" : e.getMessage());
     }
 
     @ExceptionHandler(IOException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public Map<String,Object> ioBusinessError(IOException e) {
+        log.error("创作接口IO异常", e);
         return Map.of("success", false, "message", e.getMessage() == null ? "文件读取失败" : e.getMessage());
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<Map<String,Object>> statusError(ResponseStatusException e) {
+        return ResponseEntity.status(e.getStatus())
+                .body(Map.of("success", false, "message", e.getReason() == null ? e.getStatus().getReasonPhrase() : e.getReason()));
+    }
+
+    @ExceptionHandler(Exception.class)
+    @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
+    public Map<String,Object> serverError(Exception e) {
+        log.error("创作接口未处理异常", e);
+        return Map.of("success", false, "message", "创作服务暂时不可用，请稍后重试");
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)

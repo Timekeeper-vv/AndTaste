@@ -537,6 +537,8 @@ function showNextPopup() {
 }
 
 async function buildPopupQueue() {
+  // 先同步标记「今天已弹」，避免下面 await 期间 onShow 再次触发导致重复弹窗。
+  markEntryPopupsShown()
   popupQueue = []
   let checkedIn = true
   let expiring = 0
@@ -555,7 +557,6 @@ async function buildPopupQueue() {
     expiringAmount.value = expiring
     popupQueue.push('expiring')
   }
-  markEntryPopupsShown()
   showNextPopup()
 }
 
