@@ -14,13 +14,25 @@
           <swiper-item @tap="openInviteCash">
             <image class="banner-img" src="/static/ui-design/activity/banner-invite.jpg" mode="aspectFill" />
           </swiper-item>
-          <swiper-item>
-            <image class="banner-img" src="/static/ui-design/activity/banner-tutorial.jpg" mode="aspectFill" />
+          <swiper-item @tap="openBannerVideo">
+            <video
+              class="banner-video"
+              :src="bannerVideoUrl"
+              poster="/static/ui-design/activity/banner-tutorial.jpg"
+              autoplay
+              loop
+              muted
+              object-fit="cover"
+              :controls="false"
+              :show-center-play-btn="false"
+              :show-play-btn="false"
+              :enable-progress-gesture="false"
+            />
           </swiper-item>
         </swiper>
 
         <view class="section-head path-heading"><view><text>创意工坊</text></view><text class="history-link" @tap="openConversationHistory">历史对话 ›</text></view>
-        <view class="creation-entry primary-entry" @tap="startConversation"><view class="entry-copy"><view class="creation-title"><text>说出你的想法，让</text><text>创意</text><text>从这里开始…</text></view><scroll-view scroll-x class="chips"><view v-for="(chip, index) in ['食品饮品','文房器物','生活日用','潮流玩具']" :key="chip" class="chip"><text class="chip-dot" :class="'chip-dot-' + (index % 4)">●</text><text class="chip-label">{{ chip }}</text></view></scroll-view><view class="prompt-input"><image class="prompt-plus" src="/static/ui-design/activity/workshop-plus.png" mode="aspectFit" /><text class="prompt-placeholder">说说你想做什么...</text><image class="prompt-send" src="/static/ui-design/activity/workshop-upload.png" mode="aspectFit" /></view></view></view>
+        <view class="creation-entry primary-entry" @tap="startConversation"><view class="entry-copy"><view class="creation-title"><text>说出你的想法，让</text><text>创意</text><text>从这里开始…</text></view><scroll-view scroll-x class="chips"><view v-for="(chip, index) in ['食品饮品','文房器物','生活日用','潮流玩具']" :key="chip" class="chip"><view class="chip-dot"></view><text class="chip-label">{{ chip }}</text></view></scroll-view><view class="prompt-input"><image class="prompt-plus" src="/static/ui-design/activity/workshop-plus.png" mode="aspectFit" /><view class="prompt-box"><text class="prompt-placeholder">说说你想做什么...</text></view><image class="prompt-send" src="/static/ui-design/activity/workshop-upload.png" mode="aspectFit" /></view></view></view>
 
         <view class="secondary-entry-grid">
           <view class="creation-entry secondary-entry product-entry" @tap="openProductMaking">
@@ -96,6 +108,17 @@
         <view class="invite-popup-primary" @tap="closeExpiringPopup">知道了</view>
       </view>
     </view>
+
+    <view v-if="showVideoOverlay" class="video-overlay" @tap="closeBannerVideo">
+      <video
+        class="overlay-video"
+        :src="bannerVideoUrl"
+        autoplay
+        controls
+        object-fit="contain"
+      />
+      <view class="video-close" @tap.stop="closeBannerVideo">✕</view>
+    </view>
   </view>
 </template>
 
@@ -121,6 +144,9 @@ const commercialRequests = ref({ quoteRequests: [] as any[], consignmentApplicat
 const refreshing = ref(false)
 let quizPromptRequested = false
 const heroVisualUrl = ref('')
+const showVideoOverlay = ref(false)
+// banner 视频已托管到服务器静态目录，用远程地址避免占用小程序主包体积
+const bannerVideoUrl = 'https://zhijiansk.com/banner-video.mp4'
 const inspirationPreviewUrls = ref<Record<string, string>>({})
 const creatorMode = ref<'amateur' | 'professional'>(readCreatorMode())
 const inspirationFallbacks = [
@@ -183,6 +209,14 @@ function openConversationHistory() {
 function openBounty() {
   if (!requireSession()) return
   go('/pages/activities/bounty/index')
+}
+
+function openBannerVideo() {
+  showVideoOverlay.value = true
+}
+
+function closeBannerVideo() {
+  showVideoOverlay.value = false
 }
 
 function removeConversation(session: ConversationSession) {
@@ -377,12 +411,12 @@ const windowWidth = uni.getSystemInfoSync().windowWidth
 const windowHeight = uni.getSystemInfoSync().windowHeight
 
 const onboardingSteps = [
-  { selector: '.primary-entry', title: '创意工坊 · AI 创作', desc: '在这里输入你的想法，AI 帮你生成文创产品设计图', below: true },
-  { selector: '.secondary-entry-grid', title: '产品智造 · 渠道合作', desc: '左侧打样生产，右侧对接博物馆、景区等渠道上架', below: false },
-  { selector: '.campaign-heading', title: '馆方征集 · 投稿', desc: '参与博物馆等机构的征集活动，作品入选获积分和免费树脂打样', below: true },
+  { selector: '.primary-entry', title: '创意工坊 · AI 创作', desc: '在这里输入想法，AI 生成文创设计图', below: true },
+  { selector: '.secondary-entry-grid', title: '产品智造 · 渠道合作', desc: '左侧打样生产，右侧对接渠道上架', below: false },
+  { selector: '.campaign-heading', title: '馆方征集 · 投稿', desc: '参与馆方征集，作品入选获积分和免费打样', below: true },
   { selector: '.hero-swiper', title: '答题赚积分', desc: '顶部轮播含答题入口，答对 7 题领 100 积分', below: true },
-  { selector: '.credit-chip', title: '积分充值', desc: '点这里查看积分余额并充值，创作、打样、答题都用得到', below: true },
-  { selector: '.works-tab', title: '我的作品', desc: '底部「作品」里查看你生成的文创作品和 3D 模型', below: false },
+  { selector: '.credit-chip', title: '积分充值', desc: '点这里查看积分余额并充值', below: true },
+  { selector: '.works-tab', title: '我的作品', desc: '底部「作品」查看文创作品和 3D 模型', below: false },
 ]
 
 const holeStyle = computed(() => ({
@@ -512,9 +546,9 @@ async function buildPopupQueue() {
     expiring = Number(overview?.pointsExpiring?.expiringAmount) || 0
   } catch { /* 获取失败不弹签到，避免打扰 */ }
   checkedInToday.value = checkedIn
-  // 签到弹窗同样每次进入首页都弹；已签到时显示「已签到」状态。
+  // 每天登录时弹一次签到弹窗；已签到时显示「已签到」状态。
   popupQueue.push('signup')
-  // 征集（悬赏令）与邀请返现弹窗改为每次进入首页都弹，不再按天去重。
+  // 征集（悬赏令）与邀请返现弹窗同样每天登录时弹一次。
   popupQueue.push('collect')
   popupQueue.push('invite')
   if (expiring > 0) {
@@ -571,8 +605,8 @@ onShow(() => {
 .spotlight-arrow{position:absolute;top:-12rpx;left:50%;width:28rpx;height:28rpx;background:#fff;transform:translateX(-50%) rotate(45deg)}
 .spotlight-bubble.above .spotlight-arrow{top:auto;bottom:-12rpx}
 .spotlight-step{color:#8a958f;font-size:20rpx}
-.spotlight-title{margin-top:10rpx;color:#263d33;font-size:34rpx;font-weight:800}
-.spotlight-desc{margin-top:14rpx;color:#5f7268;font-size:24rpx;line-height:1.65}
+.spotlight-title{margin-top:10rpx;color:#263d33;font-size:34rpx;font-weight:800;white-space:normal;word-break:break-word}
+.spotlight-desc{margin-top:14rpx;color:#5f7268;font-size:24rpx;line-height:1.65;white-space:normal;word-break:break-word}
 .spotlight-actions{display:flex;align-items:center;justify-content:space-between;margin-top:28rpx}
 .spotlight-skip{color:#9aa49e;font-size:24rpx}
 .spotlight-nav{display:flex;align-items:center;gap:22rpx}
@@ -607,7 +641,7 @@ onShow(() => {
 </style>
 
 <style scoped lang="scss">
-.page{background:#fff;color:#202d29}.topbar{height:calc(118rpx + env(safe-area-inset-top));padding:calc(57rpx + env(safe-area-inset-top)) 32rpx 12rpx;background:#fff}.brand-seal{width:56rpx;height:56rpx;border-radius:16rpx}.brand-copy{display:none}.top-actions{gap:17rpx}.credit-chip{padding:10rpx 16rpx;border:0;border-radius:30rpx;background:#101615;color:#fff;font-size:20rpx}.credit-chip text:last-child{color:#fff;font-size:23rpx}.notice-entry{position:relative;display:grid;place-items:center;width:58rpx;height:58rpx;border:2rpx solid #0bc6a5;border-radius:50%;color:#08b99a;font-size:27rpx}.notice-count{position:absolute;right:-7rpx;top:-9rpx;display:grid;place-items:center;width:30rpx;height:30rpx;border-radius:50%;background:#ff5861;color:#fff;font-size:17rpx}.profile-entry{width:58rpx;height:58rpx;border:1rpx solid #dedede;border-radius:50%;background:#fff;color:#333;font-size:24rpx}.page-scroll{height:calc(100vh - 118rpx - env(safe-area-inset-top))}.content{padding:10rpx 32rpx calc(160rpx + env(safe-area-inset-bottom))}.hero{height:300rpx;border-radius:23rpx;background:linear-gradient(110deg,#eef7ff,#f4f7fb 58%,#fff0e4)}.hero-swiper{height:300rpx;border-radius:23rpx}.hero-gift{position:absolute;z-index:1;right:0;top:0;width:53%;height:100%}.hero-copy{padding:52rpx 0 0 27rpx}.hero-kicker{order:2;margin-top:24rpx;color:#172c43;font-size:19rpx}.hero-title{order:1;font-size:49rpx;color:#143259}.hero-description{order:3;color:#506278;font-size:22rpx}.hero-link{order:4;margin-top:17rpx;border:0;color:#1e6bd6;font-size:20rpx}.path-heading{margin-top:39rpx}.section-head>view text:first-child{font-family:"PingFang SC",sans-serif;color:#1f2523;font-size:31rpx}.history-link{color:#888;font-size:19rpx}.primary-entry{min-height:250rpx;padding:28rpx 28rpx;border:0;border-radius:24rpx;background:#fff;box-shadow:0 9rpx 25rpx rgba(66,94,87,.08)}.primary-entry .entry-copy>text:first-child{color:#252525;font-size:30rpx;font-weight:800}.primary-entry .entry-copy>text:first-child span{color:#256ee3}.prompt-input{display:flex;align-items:center;gap:14rpx;margin-top:25rpx;padding:10rpx 14rpx;border-radius:50rpx;background:#f1f4f8;color:#a0a5aa;font-size:23rpx}.prompt-placeholder{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.prompt-plus,.prompt-send{display:block;width:52rpx;height:52rpx;flex:none}.chips{width:calc(100% + 12rpx);margin-top:22rpx;white-space:nowrap}.chip{display:inline-flex;align-items:center;flex:none;margin-right:28rpx;vertical-align:bottom}.chip-dot{font-size:13rpx;line-height:1}.chip-dot-0{color:#2f6fe0}.chip-dot-1{color:#f2994a}.chip-dot-2{color:#27c2a8}.chip-dot-3{color:#8b7cf6}.chip-label{margin-left:8rpx;color:#4a5250;font-size:20rpx;line-height:1.4}.secondary-entry-grid{gap:17rpx;margin-top:18rpx}.secondary-entry{position:relative;overflow:hidden;height:188rpx;border:0;border-radius:23rpx;padding:23rpx;background:#f7f7f7;box-shadow:none}.secondary-art{position:absolute;right:0;top:0;width:54%;height:48%;border-radius:0 23rpx 0 0}.product-entry{background:linear-gradient(180deg,#fff0dd,#f4f4f4)}.works-entry{background:linear-gradient(180deg,#dffaf4,#f4f4f4)}.secondary-entry .entry-copy{position:relative;z-index:2;margin-top:auto}.secondary-entry .entry-copy text:first-child{color:#efa441;font-size:27rpx}.works-entry .entry-copy text:first-child{color:#05aa96}.secondary-entry .entry-copy text:last-child{color:#555;font-size:18rpx}.secondary-entry .entry-copy text:nth-child(3){margin-top:5rpx;color:#888;font-size:17rpx}.secondary-arrow{display:none}.campaign-heading{margin-top:39rpx}.campaign-heading>text{color:#888;font-size:19rpx}.home-campaign{display:flex;align-items:center;gap:17rpx;margin-bottom:15rpx;padding:0;border-left:8rpx solid #07bfa0;border-radius:21rpx;background:#fff;box-shadow:0 8rpx 22rpx rgba(14,160,129,.1);overflow:hidden}.home-campaign-art{width:135rpx;height:135rpx;flex:none;border-radius:17rpx}.home-campaign-copy{display:flex;min-width:0;flex:1;flex-direction:column;gap:8rpx}.home-campaign-copy text:first-child{overflow:hidden;color:#2a332f;font-size:23rpx;font-weight:800;text-overflow:ellipsis;white-space:nowrap}.home-campaign-copy text:nth-child(2),.home-campaign-copy text:nth-child(3){color:#999;font-size:17rpx}.home-campaign-points{margin-right:12rpx;padding:8rpx 12rpx;border-radius:30rpx;background:#07bea0;color:#fff;font-size:19rpx;font-weight:800}.inspiration-head{display:flex;align-items:center;justify-content:space-between;margin:31rpx 0 16rpx;color:#222;font-size:29rpx;font-weight:800}.inspiration-head text:last-child{color:#888;font-size:19rpx;font-weight:400}.inspiration-scroll{width:calc(100% + 12rpx);margin-left:-6rpx;white-space:nowrap}.inspiration-card{display:inline-flex;overflow:hidden;width:185rpx;height:225rpx;margin:0 7rpx;border-radius:17rpx;background:#f6f6f6;vertical-align:top;flex-direction:column}.inspiration-card image,.inspiration-placeholder{display:block;width:100%;height:225rpx;background:#e9ecea}.inspiration-placeholder{display:grid;place-items:center;color:#9aac9f;font-size:25rpx}.inspiration-card>text{padding:9rpx 10rpx;color:#fff;font-size:18rpx;background:rgba(28,28,28,.55);transform:translateY(-38rpx)}.bottom-nav{right:28rpx;bottom:20rpx;left:28rpx;grid-template-columns:repeat(3,1fr);height:84rpx;padding:10rpx 12rpx;border:0;border-radius:40rpx;background:linear-gradient(90deg,#12d8bd,#00b9a6);box-shadow:0 12rpx 28rpx rgba(0,161,141,.24)}.nav-item{color:#dffff8;font-size:18rpx}.nav-icon{font-size:30rpx}.nav-item.active{color:#fff;background:none}.create-nav{display:none}
+.page{background:#fff;color:#202d29}.topbar{height:calc(118rpx + env(safe-area-inset-top));padding:calc(57rpx + env(safe-area-inset-top)) 32rpx 12rpx;background:#fff}.brand-seal{width:56rpx;height:56rpx;border-radius:16rpx}.brand-copy{display:none}.top-actions{gap:17rpx}.credit-chip{padding:10rpx 16rpx;border:0;border-radius:30rpx;background:#101615;color:#fff;font-size:20rpx}.credit-chip text:last-child{color:#fff;font-size:23rpx}.notice-entry{position:relative;display:grid;place-items:center;width:58rpx;height:58rpx;border:2rpx solid #0bc6a5;border-radius:50%;color:#08b99a;font-size:27rpx}.notice-count{position:absolute;right:-7rpx;top:-9rpx;display:grid;place-items:center;width:30rpx;height:30rpx;border-radius:50%;background:#ff5861;color:#fff;font-size:17rpx}.profile-entry{width:58rpx;height:58rpx;border:1rpx solid #dedede;border-radius:50%;background:#fff;color:#333;font-size:24rpx}.page-scroll{height:calc(100vh - 118rpx - env(safe-area-inset-top))}.content{padding:10rpx 32rpx calc(160rpx + env(safe-area-inset-bottom))}.hero{height:300rpx;border-radius:23rpx;background:linear-gradient(110deg,#eef7ff,#f4f7fb 58%,#fff0e4)}.hero-swiper{height:300rpx;border-radius:23rpx}.hero-gift{position:absolute;z-index:1;right:0;top:0;width:53%;height:100%}.hero-copy{padding:52rpx 0 0 27rpx}.hero-kicker{order:2;margin-top:24rpx;color:#172c43;font-size:19rpx}.hero-title{order:1;font-size:49rpx;color:#143259}.hero-description{order:3;color:#506278;font-size:22rpx}.hero-link{order:4;margin-top:17rpx;border:0;color:#1e6bd6;font-size:20rpx}.path-heading{margin-top:39rpx}.section-head>view text:first-child{font-family:"PingFang SC",sans-serif;color:#1f2523;font-size:31rpx}.history-link{color:#888;font-size:19rpx}.primary-entry{min-height:250rpx;padding:28rpx 28rpx;border:0;border-radius:24rpx;background:#e0f9f8;box-shadow:0 9rpx 25rpx rgba(66,94,87,.08)}.primary-entry .entry-copy>text:first-child{color:#252525;font-size:30rpx;font-weight:800}.primary-entry .entry-copy>text:first-child span{color:#256ee3}.prompt-input{display:flex;align-items:center;gap:14rpx;margin-top:24rpx}.prompt-box{display:flex;align-items:center;flex:1;min-width:0;height:60rpx;padding:0 22rpx;border-radius:30rpx;background:#fff;box-shadow:inset 0 0 0 2rpx #d5f2ee}.prompt-placeholder{flex:1;overflow:hidden;color:#9aa6a2;font-size:23rpx;text-overflow:ellipsis;white-space:nowrap}.prompt-plus,.prompt-send{display:block;width:56rpx;height:56rpx;flex:none}.chips{width:calc(100% + 12rpx);margin-top:22rpx;white-space:nowrap}.chip{display:inline-flex;align-items:center;flex:none;margin-right:16rpx;padding:10rpx 20rpx;border:1rpx solid #e4e9e9;border-radius:30rpx;background:#fff;vertical-align:bottom}.chip-dot{width:14rpx;height:14rpx;border-radius:50%;background:#61d0af;flex:none}.chip-label{margin-left:10rpx;color:#333;font-size:20rpx;line-height:1.4}.secondary-entry-grid{gap:17rpx;margin-top:18rpx}.secondary-entry{position:relative;overflow:hidden;height:188rpx;border:0;border-radius:23rpx;padding:23rpx;background:#f7f7f7;box-shadow:none}.secondary-art{position:absolute;right:0;top:0;width:54%;height:48%;border-radius:0 23rpx 0 0}.product-entry{background:linear-gradient(180deg,#fff0dd,#f4f4f4)}.works-entry{background:linear-gradient(180deg,#dffaf4,#f4f4f4)}.secondary-entry .entry-copy{position:relative;z-index:2;margin-top:auto}.secondary-entry .entry-copy text:first-child{color:#efa441;font-size:27rpx}.works-entry .entry-copy text:first-child{color:#05aa96}.secondary-entry .entry-copy text:last-child{color:#555;font-size:18rpx}.secondary-entry .entry-copy text:nth-child(3){margin-top:5rpx;color:#888;font-size:17rpx}.secondary-arrow{display:none}.campaign-heading{margin-top:39rpx}.campaign-heading>text{color:#888;font-size:19rpx}.home-campaign{display:flex;align-items:center;gap:17rpx;margin-bottom:15rpx;padding:0;border-left:8rpx solid #07bfa0;border-radius:21rpx;background:#fff;box-shadow:0 8rpx 22rpx rgba(14,160,129,.1);overflow:hidden}.home-campaign-art{width:135rpx;height:135rpx;flex:none;border-radius:17rpx}.home-campaign-copy{display:flex;min-width:0;flex:1;flex-direction:column;gap:8rpx}.home-campaign-copy text:first-child{overflow:hidden;color:#2a332f;font-size:23rpx;font-weight:800;text-overflow:ellipsis;white-space:nowrap}.home-campaign-copy text:nth-child(2),.home-campaign-copy text:nth-child(3){color:#999;font-size:17rpx}.home-campaign-points{margin-right:12rpx;padding:8rpx 12rpx;border-radius:30rpx;background:#07bea0;color:#fff;font-size:19rpx;font-weight:800}.inspiration-head{display:flex;align-items:center;justify-content:space-between;margin:31rpx 0 16rpx;color:#222;font-size:29rpx;font-weight:800}.inspiration-head text:last-child{color:#888;font-size:19rpx;font-weight:400}.inspiration-scroll{width:calc(100% + 12rpx);margin-left:-6rpx;white-space:nowrap}.inspiration-card{display:inline-flex;overflow:hidden;width:185rpx;height:225rpx;margin:0 7rpx;border-radius:17rpx;background:#f6f6f6;vertical-align:top;flex-direction:column}.inspiration-card image,.inspiration-placeholder{display:block;width:100%;height:225rpx;background:#e9ecea}.inspiration-placeholder{display:grid;place-items:center;color:#9aac9f;font-size:25rpx}.inspiration-card>text{padding:9rpx 10rpx;color:#fff;font-size:18rpx;background:rgba(28,28,28,.55);transform:translateY(-38rpx)}.bottom-nav{right:28rpx;bottom:20rpx;left:28rpx;grid-template-columns:repeat(3,1fr);height:84rpx;padding:10rpx 12rpx;border:0;border-radius:40rpx;background:linear-gradient(90deg,#12d8bd,#00b9a6);box-shadow:0 12rpx 28rpx rgba(0,161,141,.24)}.nav-item{color:#dffff8;font-size:18rpx}.nav-icon{font-size:30rpx}.nav-item.active{color:#fff;background:none}.create-nav{display:none}
 </style>
 
 <style scoped lang="scss">
@@ -726,7 +760,7 @@ onShow(() => {
 }
 
 .creation-title text:nth-child(2) {
-  color: #256ee3;
+  color: #61d0af;
 }
 
 .prompt-input .prompt-placeholder {
@@ -780,6 +814,43 @@ onShow(() => {
   width: 100%;
   height: 380rpx;
   border-radius: 23rpx;
+}
+.banner-video {
+  display: block;
+  width: 100%;
+  height: 380rpx;
+  border-radius: 23rpx;
+}
+.video-overlay {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1500;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.65);
+}
+.overlay-video {
+  width: 100%;
+  height: 70vh;
+  background: #000;
+}
+.video-close {
+  position: absolute;
+  top: calc(30rpx + env(safe-area-inset-top));
+  right: 34rpx;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 64rpx;
+  height: 64rpx;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  font-size: 34rpx;
 }
 .hero-swiper {
   height: 380rpx;
