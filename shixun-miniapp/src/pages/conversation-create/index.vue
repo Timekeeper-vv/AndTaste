@@ -84,7 +84,7 @@
         </view>
       </view>
 
-      <view v-if="phase === 'result'" id="result-output" class="output-surface">
+      <view v-if="generatedAssetId" id="result-output" class="output-surface">
         <view class="output-header"><view><text class="surface-kicker">生成结果</text><text class="surface-title">已为你创作完成一张产品图</text></view><view class="output-status"><view class="status-check">✓</view><text>已保存</text></view></view>
         <view class="visual-frame"><image v-if="previewUrl" class="result-image" :src="previewUrl" mode="aspectFit" @tap="previewImage" /><view v-else class="result-placeholder"><text>{{ selectedProduct?.mark || '作' }}</text><text>作品已保存到作品库</text></view><view class="visual-badge">AI 生成</view></view>
         <view class="output-info"><view><text>{{ selectedProduct?.name || '文创产品' }}</text><text>{{ material || '材质待定' }} · {{ productSize || '尺寸待定' }} · {{ mode === 'image' ? '参考图改造' : '文字生图' }}</text></view><text class="output-open" @tap="previewImage">查看大图 ›</text></view>
@@ -99,7 +99,7 @@
         </view>
       </view>
 
-      <view v-if="phase === 'multiview'" id="multiview-output" class="output-surface">
+      <view v-if="multiviewBundleId || multiviewImages.length" id="multiview-output" class="output-surface">
         <view class="output-header"><view><text class="surface-kicker">PRODUCTION SIMULATION</text><text class="surface-title">生产模拟图已完成</text></view><view class="output-status"><view class="status-check">✓</view><text>已保存</text></view></view>
         <text class="surface-note">一张横向图包含正面、侧面和背面，三个面板保持同一产品比例和基线；系统同时保存三张视角切片用于 3D 建模和审核。</text>
         <view v-if="simulationImageUrl" class="simulation-frame" @tap="previewSimulationImage"><image :src="simulationImageUrl" mode="aspectFit" /><view class="visual-badge">生产模拟图</view></view>
@@ -121,7 +121,7 @@
         </view>
       </view>
 
-      <view v-if="phase === 'model'" id="model-output" class="output-surface">
+      <view v-if="modelTask" id="model-output" class="output-surface">
         <view class="output-header"><view><text class="surface-kicker">3D PROTOTYPE</text><text class="surface-title">{{ modelTaskTitle }}</text></view><view class="model-state" :class="{ done: isModelTaskSucceeded, failed: isModelTaskFailed }">{{ isModelTaskSucceeded ? '完成' : isModelTaskFailed ? '失败' : '处理中' }}</view></view>
         <view class="model-summary"><view class="model-mark">3D</view><view><text>{{ modelTaskDescription }}</text><text>{{ modelTaskDetail }}</text></view></view>
         <view v-if="modelTask" class="model-progress"><view class="progress-row"><text>建模进度</text><text>{{ normalizedModelProgress }}%</text></view><view class="model-progress-track"><view class="model-progress-value" :style="{ width: `${normalizedModelProgress}%` }" /></view></view>
