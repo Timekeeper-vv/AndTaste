@@ -458,6 +458,50 @@ export const getLatestCreativePreflight = (projectId: number | string, versionId
   `/api/creative/projects/${encodeURIComponent(String(projectId))}/versions/${encodeURIComponent(String(versionId))}/preflight/latest`,
 )
 
+/** 项目步骤时间线中的一个版本节点。 */
+export interface ProjectStepVersion {
+  id: number
+  versionNo?: string
+  versionNumber?: number
+  versionLabel?: string
+  step?: string
+  parentVersionId?: number
+  branchId?: number
+  sourceAssetId?: number
+  phase?: string
+  status?: string
+  active?: boolean
+  createdAt?: string
+}
+
+export interface ProjectStep {
+  step: string
+  versions: ProjectStepVersion[]
+}
+
+export interface ProjectStepsResult {
+  projectId?: number
+  currentVersionId?: number
+  steps?: ProjectStep[]
+}
+
+/** 拉取按步骤聚合的版本树，用于可回溯的步骤时间线。 */
+export const getProjectSteps = (projectId: number | string) => request<ProjectStepsResult>(
+  `/api/creative/projects/${encodeURIComponent(String(projectId))}/steps`,
+)
+
+/** 从指定版本分叉出新分支（保留旧结果）并切换为当前版本。 */
+export const createProjectBranch = (projectId: number | string, versionId: number | string, body: { step?: string; label?: string; sourceAssetId?: number | string }) => request<ProjectStepVersion>(
+  `/api/creative/projects/${encodeURIComponent(String(projectId))}/versions/${encodeURIComponent(String(versionId))}/branch`,
+  { method: 'POST', data: body, header: { 'content-type': 'application/json' } },
+)
+
+/** 切换当前版本，用于回看/继续历史分支。 */
+export const activateProjectVersion = (projectId: number | string, versionId: number | string) => request<ProjectStepVersion>(
+  `/api/creative/projects/${encodeURIComponent(String(projectId))}/versions/${encodeURIComponent(String(versionId))}/activate`,
+  { method: 'POST' },
+)
+
 /** 在提交 3D 前做非阻断的生产可行性初筛，最终仍以打样和工艺人员复核为准。 */
 export const assessProductionFeasibility = (body: ProductionFeasibilityRequest) => request<ProductionFeasibilityResult>(
   '/api/creative/ai/production-feasibility',

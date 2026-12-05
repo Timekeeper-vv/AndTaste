@@ -61,6 +61,30 @@ public class CreativeProjectController {
         return notFound(() -> projects.getVersion(projectId, versionId, requireConsumer(principal)));
     }
 
+    /** 返回按步骤聚合的版本树，用于可回溯的步骤时间线。 */
+    @GetMapping("/{projectId}/steps")
+    public Map<String, Object> steps(@PathVariable Long projectId,
+                                     @RequestAttribute(name = JwtAuthenticationFilter.AUTHENTICATED_CLAIMS_ATTRIBUTE, required = false) JwtService.Claims principal) {
+        return notFound(() -> projects.listSteps(projectId, requireConsumer(principal)));
+    }
+
+    /** 从指定版本分叉出新分支并切换为当前版本，旧结果保留。 */
+    @PostMapping("/{projectId}/versions/{versionId}/branch")
+    public Map<String, Object> branch(@PathVariable Long projectId, @PathVariable Long versionId,
+                                      @RequestBody(required = false) Map<String, Object> body,
+                                      @RequestAttribute(name = JwtAuthenticationFilter.AUTHENTICATED_CLAIMS_ATTRIBUTE, required = false) JwtService.Claims principal) {
+        Map<String, Object> request = body == null ? Map.of() : body;
+        return notFound(() -> projects.createBranch(projectId, versionId, requireConsumer(principal),
+                text(request.get("step")), text(request.get("label")), longValue(request.get("sourceAssetId"))));
+    }
+
+    /** 切换当前版本，用于回看/继续历史分支。 */
+    @PostMapping("/{projectId}/versions/{versionId}/activate")
+    public Map<String, Object> activate(@PathVariable Long projectId, @PathVariable Long versionId,
+                                        @RequestAttribute(name = JwtAuthenticationFilter.AUTHENTICATED_CLAIMS_ATTRIBUTE, required = false) JwtService.Claims principal) {
+        return notFound(() -> projects.activateVersion(projectId, versionId, requireConsumer(principal)));
+    }
+
     @PostMapping("/{projectId}/versions")
     public Map<String, Object> createVersion(@PathVariable Long projectId,
                                              @RequestBody(required = false) Map<String, Object> body,

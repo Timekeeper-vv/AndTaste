@@ -477,7 +477,9 @@ class ProductProgressWorkflowIntegrationTest {
 
     private void confirmPayment(long userId, String orderNo, String productCode, String providerOrderNo) {
         ReflectionTestUtils.invokeMethod(paymentController, "creditConfirmedOrder",
-                Map.of("order_no", orderNo, "user_id", userId, "product_code", productCode), providerOrderNo, "test callback");
+                Map.of("order_no", orderNo, "user_id", userId, "product_code", productCode,
+                        "amount_fen", 100L, "credit_amount", BigDecimal.ZERO),
+                providerOrderNo, "test callback");
         assertThat(jdbc.queryForObject("SELECT status FROM payment_order WHERE order_no=?", String.class, orderNo))
                 .isEqualTo("paid");
     }

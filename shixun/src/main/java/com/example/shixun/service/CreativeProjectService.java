@@ -297,6 +297,7 @@ public class CreativeProjectService {
         Map<String, Object> project = ownedProject(projectId, userId);
         List<Map<String, Object>> versions = jdbc.queryForList(
                 "SELECT id,project_id projectId,version_no versionNo,version_number versionNumber,version_label versionLabel," +
+                        "step,parent_version_id parentVersionId,branch_id branchId,source_asset_id sourceAssetId," +
                         "phase,status,brief_json briefJson,metadata_json metadataJson,created_by createdBy," +
                         "frozen_at frozenAt,frozen_by frozenBy,freeze_reason freezeReason,freeze_hash freezeHash," +
                         "created_at createdAt,updated_at updatedAt " +
@@ -318,6 +319,7 @@ public class CreativeProjectService {
         ownedProject(projectId, userId);
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT id,project_id projectId,version_no versionNo,version_number versionNumber,version_label versionLabel," +
+                        "step,parent_version_id parentVersionId,branch_id branchId,source_asset_id sourceAssetId," +
                         "phase,status,brief_json briefJson,metadata_json metadataJson,created_by createdBy," +
                         "frozen_at frozenAt,frozen_by frozenBy,freeze_reason freezeReason,freeze_hash freezeHash," +
                         "created_at createdAt,updated_at updatedAt " +
@@ -330,6 +332,7 @@ public class CreativeProjectService {
     private Map<String, Object> getVersionForUpdate(Long projectId, Long versionId) {
         List<Map<String, Object>> rows = jdbc.queryForList(
                 "SELECT id,project_id projectId,version_no versionNo,version_number versionNumber,version_label versionLabel," +
+                        "step,parent_version_id parentVersionId,branch_id branchId,source_asset_id sourceAssetId," +
                         "phase,status,brief_json briefJson,metadata_json metadataJson,created_by createdBy," +
                         "frozen_at frozenAt,frozen_by frozenBy,freeze_reason freezeReason,freeze_hash freezeHash," +
                         "created_at createdAt,updated_at updatedAt " +
@@ -646,6 +649,191 @@ public class CreativeProjectService {
         result.put("entityType", type);
         result.put("entityId", entityId);
         return result;
+    }
+
+    /**
+     * Groups a project's versions by workflow step and marks which version in
+     * each step belongs to the currently active branch chain. The frontend
+     * timeline renders these as a step node with a thumbnail per historical
+     * version, so a user can redo or switch back to any prior result.
+     */
+    public Map<String, Object> listSteps(Long projectId, Long userId) {
+        Map<String, Object> project = ownedProject(projectId, userId);
+        Number currentVersion = number(project.get("currentVersionId"));
+        List<Map<String, Object>> versions = jdbc.queryForList(
+                "SELECT id,project_id projectId,version_no versionNo,version_number versionNumber,version_label versionLabel," +
+                        "step,parent_version_id parentVersionId,branch_id branchId,source_asset_id sourceAssetId," +
+                        "phase,status,brief_json briefJson,metadata_json metadataJson,created_by createdBy," +
+                        "frozen_at frozenAt,frozen_by frozenBy,freeze_reason freezeReason,freeze_hash freezeHash," +
+                        "created_at createdAt,updated_at updatedAt " +
+                        "FROM creative_project_version WHERE project_id=? ORDER BY version_number ASC,id ASC", projectId);
+
+        Map<Long, Map<String, Object>> byId = new LinkedHashMap<>();
+        for (Map<String, Object> version : versions) byId.put(number(version.get("id")).longValue(), version);
+
+        // Walk the active chain from the current version back through parents.
+        Set<Long> active = new LinkedHashSet<>();
+        Long cursor = currentVersion == null ? null : currentVersion.longValue();
+        while (cursor != null) {
+            Map<String, Object> version = byId.get(cursor);
+            if (version == null || !active.add(cursor)) break;
+            Number parent = number(version.get("parentVersionId"));
+            cursor = parent == null ? null : parent.longValue();
+        }
+
+        Map<String, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
+        for (Map<String, Object> version : versions) {
+            String step = stepOf(text(version.get("step")), text(version.get("phase")));
+            version.put("step", step);
+            version.put("active", active.contains(number(version.get("id")).longValue()));
+            grouped.computeIfAbsent(step, key -> new ArrayList<>()).add(version);
+        }
+
+        List<String> order = List.of("brief", "image", "multiview", "model");
+        List<Map<String, Object>> steps = new ArrayList<>();
+        for (String step : order) {
+            List<Map<String, Object>> group = grouped.remove(step);
+            if (group != null) steps.add(stepEntry(step, group));
+        }
+        for (Map.Entry<String, List<Map<String, Object>>> entry : grouped.entrySet()) {
+            steps.add(stepEntry(entry.getKey(), entry.getValue()));
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("projectId", projectId);
+        result.put("currentVersionId", currentVersion);
+        result.put("steps", steps);
+        return result;
+    }
+
+    /**
+     * Creates a new branch from an existing version and switches the project
+     * (and its linked conversation sessions) to the new version. The old
+     * version is never modified, so prior results remain viewable.
+     */
+    @Transactional
+    public Map<String, Object> createBranch(Long projectId, Long parentVersionId, Long userId, String step, String label, Long sourceAssetId) {
+        ownedProject(projectId, userId);
+        if (parentVersionId == null) throw new IllegalArgumentException("分支来源版本不能为空");
+        requireVersion(projectId, parentVersionId);
+        String branchStep = blank(step) ? null : step.trim().toLowerCase(Locale.ROOT);
+        String branchLabel = blank(label) ? null : limit(label.trim(), 160);
+
+        KeyHolder branchKey = new GeneratedKeyHolder();
+        jdbc.update(connection -> {
+            PreparedStatement ps = connection.prepareStatement(
+                    "INSERT INTO creative_project_branch (project_id,user_id,name,source_step,parent_version_id) VALUES (?,?,?,?,?)",
+                    Statement.RETURN_GENERATED_KEYS);
+            ps.setLong(1, projectId);
+            ps.setLong(2, userId);
+            ps.setString(3, branchLabel);
+            ps.setString(4, branchStep);
+            ps.setLong(5, parentVersionId);
+            return ps;
+        }, branchKey);
+        Number branchId = generatedId(branchKey);
+        if (branchId == null) throw new IllegalStateException("创作分支创建失败");
+
+        Map<String, Object> version = createBranchVersionInternal(projectId, userId, branchLabel, branchStep,
+                parentVersionId, branchId.longValue(), sourceAssetId);
+        long versionId = number(version.get("id")).longValue();
+        activateVersionInternal(projectId, versionId, userId);
+        appendEventInternal(projectId, versionId, userId, "branch_created", null, null, null,
+                "user", userId, null, Map.of(
+                        "versionId", versionId,
+                        "parentVersionId", parentVersionId,
+                        "branchId", branchId.longValue(),
+                        "step", branchStep == null ? "" : branchStep));
+        return version;
+    }
+
+    /**
+     * Switches the active version so a user can view (or continue from) a
+     * previously generated result. The project's current version and all its
+     * linked conversation sessions are repointed to the selected version.
+     */
+    @Transactional
+    public Map<String, Object> activateVersion(Long projectId, Long versionId, Long userId) {
+        ownedProject(projectId, userId);
+        requireVersion(projectId, versionId);
+        Map<String, Object> version = getVersion(projectId, versionId, userId);
+        activateVersionInternal(projectId, versionId, userId);
+        appendEventInternal(projectId, versionId, userId, "version_activated", null, null, null,
+                "user", userId, null, Map.of("versionId", versionId));
+        return version;
+    }
+
+    private Map<String, Object> createBranchVersionInternal(Long projectId, Long userId, String label, String step,
+                                                            Long parentVersionId, Long branchId, Long sourceAssetId) {
+        lockProjectRow(projectId);
+        Integer max = jdbc.queryForObject("SELECT COALESCE(MAX(version_number),0) FROM creative_project_version WHERE project_id=?", Integer.class, projectId);
+        int number = (max == null ? 0 : max) + 1;
+        String projectNo = jdbc.queryForObject("SELECT project_no FROM creative_project WHERE id=?", String.class, projectId);
+        String versionNo = limit(projectNo + "-V" + number, 100);
+        String resolvedPhase = "brief";
+        List<String> parentPhases = jdbc.queryForList(
+                "SELECT phase FROM creative_project_version WHERE id=? AND project_id=?", String.class, parentVersionId, projectId);
+        if (!parentPhases.isEmpty() && !blank(parentPhases.get(0))) resolvedPhase = parentPhases.get(0);
+        final String phase = resolvedPhase;
+
+        KeyHolder keyHolder = new GeneratedKeyHolder();
+        jdbc.update(connection -> {
+            PreparedStatement ps = connection.prepareStatement(
+                    "INSERT INTO creative_project_version (project_id,version_no,version_number,version_label,phase,status,step,parent_version_id,branch_id,source_asset_id,created_by) " +
+                            "VALUES (?,?,?,?,?,'draft',?,?,?,?,?)",
+                    Statement.RETURN_GENERATED_KEYS);
+            ps.setLong(1, projectId);
+            ps.setString(2, versionNo);
+            ps.setInt(3, number);
+            ps.setString(4, label);
+            ps.setString(5, phase);
+            ps.setString(6, step);
+            if (parentVersionId == null) ps.setObject(7, null); else ps.setLong(7, parentVersionId);
+            if (branchId == null) ps.setObject(8, null); else ps.setLong(8, branchId);
+            if (sourceAssetId == null) ps.setObject(9, null); else ps.setLong(9, sourceAssetId);
+            ps.setLong(10, userId);
+            return ps;
+        }, keyHolder);
+        Number key = generatedId(keyHolder);
+        if (key == null) throw new IllegalStateException("项目版本创建失败");
+        long versionId = key.longValue();
+        jdbc.update("UPDATE creative_project SET current_version_id=?,updated_at=CURRENT_TIMESTAMP WHERE id=?", versionId, projectId);
+        return getVersion(projectId, versionId, userId);
+    }
+
+    private void activateVersionInternal(Long projectId, Long versionId, Long userId) {
+        Map<String, Object> version = getVersion(projectId, versionId, userId);
+        String phase = text(version.get("phase"));
+        jdbc.update("UPDATE creative_project SET current_version_id=?,current_phase=?,next_action=?,updated_at=CURRENT_TIMESTAMP WHERE id=?",
+                versionId, phase, nextAction(phase), projectId);
+        jdbc.update("UPDATE creative_conversation_session SET version_id=?,updated_at=CURRENT_TIMESTAMP WHERE project_id=? AND user_id=?",
+                versionId, projectId, userId);
+    }
+
+    private Map<String, Object> stepEntry(String step, List<Map<String, Object>> versions) {
+        List<Map<String, Object>> sorted = new ArrayList<>(versions);
+        sorted.sort((left, right) -> {
+            boolean leftActive = Boolean.TRUE.equals(left.get("active"));
+            boolean rightActive = Boolean.TRUE.equals(right.get("active"));
+            if (leftActive != rightActive) return leftActive ? -1 : 1;
+            int leftNo = number(left.get("versionNumber")).intValue();
+            int rightNo = number(right.get("versionNumber")).intValue();
+            return Integer.compare(rightNo, leftNo);
+        });
+        Map<String, Object> entry = new LinkedHashMap<>();
+        entry.put("step", step);
+        entry.put("versions", sorted);
+        return entry;
+    }
+
+    private String stepOf(String step, String phase) {
+        if (!blank(step)) return step.trim().toLowerCase(Locale.ROOT);
+        String value = phase == null ? "" : phase.trim().toLowerCase(Locale.ROOT);
+        return switch (value) {
+            case "generation", "generating" -> "image";
+            case "multiview", "candidate_selected" -> "multiview";
+            default -> "brief";
+        };
     }
 
     private Map<String, Object> createVersionInternal(Long projectId, Long userId, String label, String phase,

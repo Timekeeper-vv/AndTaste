@@ -8,6 +8,22 @@
         <view class="workshop-action-button" aria-label="更多操作" @tap="openWorkspaceMenu">操作</view>
       </view>
     </view>
+    <view v-if="projectId" class="step-timeline">
+      <view
+        v-for="step in STEP_ORDER"
+        :key="step"
+        class="step-node"
+        :class="{ current: currentStepForPhase() === step, done: stepDone(step) }"
+        @tap="jumpToStep(step)"
+      >
+        <text class="step-mark">{{ stepMark(step) }}</text>
+        <view class="step-node-text">
+          <text class="step-label">{{ STEP_LABELS[step] }}</text>
+          <text v-if="stepVersionCount(step) > 1" class="step-count">{{ stepVersionCount(step) }} 版</text>
+        </view>
+        <text class="step-redo" aria-label="重新生成" @tap.stop="redoStep(step)">↻</text>
+      </view>
+    </view>
     <scroll-view class="chat" :class="{ 'chat-with-quick-replies': chatQuickReplies.length > 0 }" scroll-y :scroll-into-view="scrollIntoView" scroll-with-animation>
       <view class="workspace-intro">
         <view class="workspace-intro-top"><view class="online-mark"><view class="online-dot" /><text>AI 工作台</text></view><text class="workspace-ref">{{ projectId ? `项目 ${projectId}` : '新项目' }}</text></view>
@@ -97,10 +113,12 @@
         <text v-if="multiviewBundleStatus === 'rejected' && multiviewBundleComment" class="bundle-review-comment">未通过原因：{{ multiviewBundleComment }}</text>
         <button v-if="canSubmitMultiViewReview" class="dark-button full-button" :loading="multiviewBundleSubmitting" @tap="submitMultiViewReview">提交生产模拟图审核 <text>›</text></button>
         <button v-else-if="multiviewBundleStatus === 'review'" class="outline-button full-button" disabled>审核中，请等待平台反馈</button>
-        <template v-else-if="multiviewBundleStatus === 'approved'">
-          <button class="dark-button full-button" @tap="applyMultiViewProduction">申请打样 <text>›</text></button>
-          <button class="outline-button full-button" :loading="busy" @tap="generateModel">继续生成 3D 原型</button>
-        </template>
+        <button v-if="multiviewBundleStatus === 'approved'" class="dark-button full-button" @tap="applyMultiViewProduction">申请打样 <text>›</text></button>
+        <button class="outline-button full-button" :loading="busy" @tap="generateModel">继续生成 3D（用原图）</button>
+        <view class="result-tool-row">
+          <view class="result-tool" @tap="redoStep('multiview')"><view class="result-tool-icon">↻</view><text>重新生成三视图</text></view>
+          <view class="result-tool" @tap="goPreviousStep"><view class="result-tool-icon">□</view><text>回到产品图</text></view>
+        </view>
       </view>
 
       <view v-if="phase === 'model'" id="model-output" class="output-surface">
@@ -191,6 +209,7 @@ import { useConversationSession } from '../../composables/useConversationSession
 import { useConversationRestoration } from '../../composables/useConversationRestoration'
 import { useChatDraft } from '../../composables/useChatDraft'
 import { useConversationChat } from '../../composables/useConversationChat'
+import { useStepTimeline } from '../../composables/useStepTimeline'
 import { useCreativePolicy } from '../../composables/useCreativePolicy'
 import {
   catalogSpecificationHint,
@@ -1022,6 +1041,78 @@ const {
   saveEvent,
 } = conversationSession
 
+const STEP_ORDER = ['brief', 'image', 'multiview', 'model'] as const
+const STEP_LABELS: Record<string, string> = { brief: '需求', image: '原图', multiview: '三视图', model: '3D' }
+const stepTimeline = useStepTimeline({
+  projectId: () => projectId.value,
+  versionId: () => versionId.value,
+  onBranchCreated: version => {
+    const id = Number(version?.id)
+    if (id > 0) versionId.value = id
+  },
+  onActivated: activatedId => { versionId.value = Number(activatedId) || versionId.value },
+})
+const { steps: stepNodes, load: loadStepTimeline } = stepTimeline
+
+async function redoStep(step: string) {
+  if (busy.value) return
+  const parentVersionId = versionId.value
+  if (!parentVersionId || !projectId.value) {
+    uni.showToast({ title: '项目尚未建立，请先完成创作', icon: 'none' })
+    return
+  }
+  const label = STEP_LABELS[step] || step
+  const confirmed = await new Promise<boolean>(resolve => {
+    uni.showModal({
+      title: `重新生成${label}`,
+      content: '旧结果会保留为历史版本，可随时在时间线上切回。继续吗？',
+      confirmText: '重新生成',
+      success: result => resolve(Boolean(result.confirm)),
+      fail: () => resolve(false),
+    })
+  })
+  if (!confirmed) return
+  try {
+    await stepTimeline.branch(parentVersionId, step, `重新生成${label}`,
+      step === 'multiview' || step === 'model' ? generatedAssetId.value : undefined)
+    if (step === 'image') {
+      clearGeneratedOutputForNewDirection()
+      await generateProductImage()
+    } else if (step === 'multiview') {
+      await generateMultiView()
+    } else if (step === 'model') {
+      await generateModel()
+    }
+  } catch (error: any) {
+    uni.showToast({ title: error?.message || '重新生成失败', icon: 'none' })
+  }
+}
+
+function stepMark(step: string) {
+  return ({ brief: '需', image: '图', multiview: '观', model: '3D' } as Record<string, string>)[step] || '·'
+}
+function currentStepForPhase(): string {
+  if (phase.value === 'result') return 'image'
+  if (phase.value === 'multiview') return 'multiview'
+  if (phase.value === 'model') return 'model'
+  return 'brief'
+}
+function stepDone(step: string) {
+  if (step === 'brief') return Boolean(selectedProduct.value || material.value)
+  if (step === 'image') return Boolean(generatedAssetId.value)
+  if (step === 'multiview') return Boolean(multiviewBundleId.value) || multiviewImages.value.length >= 3
+  if (step === 'model') return Boolean(modelTask.value?.assetId)
+  return false
+}
+function stepVersionCount(step: string) {
+  return stepNodes.value.find(node => node.step === step)?.versions.length || 0
+}
+function jumpToStep(step: string) {
+  const target = step === 'image' ? 'result' : step === 'multiview' ? 'multiview' : step === 'model' ? 'model' : null
+  if (!target || phase.value !== target) return
+  void scrollToSection(target === 'result' ? 'result-output' : target === 'multiview' ? 'multiview-output' : 'model-output')
+}
+
 const creativePolicy = useCreativePolicy({ saveEvent })
 const {
   policyDialog,
@@ -1430,13 +1521,22 @@ function updateMultiViewChatState() {
     ]
   } else if (multiviewBundleStatus.value === 'review') {
     chatStage.value = 'multiview_review'
-    chatQuickReplies.value = [{ label: '查看我的作品', type: 'works', value: '' }]
+    chatQuickReplies.value = [
+      { label: '继续生成 3D', type: 'model', value: '' },
+      { label: '查看我的作品', type: 'works', value: '' },
+    ]
   } else if (multiviewBundleStatus.value === 'rejected') {
     chatStage.value = 'multiview_rejected'
-    chatQuickReplies.value = [{ label: '重新提交审核', type: 'bundle_review', value: '' }]
+    chatQuickReplies.value = [
+      { label: '重新提交审核', type: 'bundle_review', value: '' },
+      { label: '继续生成 3D', type: 'model', value: '' },
+    ]
   } else {
     chatStage.value = 'multiview_ready'
-    chatQuickReplies.value = [{ label: '提交生产模拟图审核', type: 'bundle_review', value: '' }]
+    chatQuickReplies.value = [
+      { label: '提交生产模拟图审核', type: 'bundle_review', value: '' },
+      { label: '继续生成 3D', type: 'model', value: '' },
+    ]
   }
 }
 
@@ -1527,10 +1627,9 @@ const modelGeneration = useModelGeneration({
   multiviewImages,
   hasCompleteThreeViews,
   multiviewBundleStatus,
-  // Keep a failed multi-view task in multi-view mode when the user retries
-  // from the model result panel (the phase has already moved to `model`).
-  useMultiViewInput: computed(() => phase.value === 'multiview'
-    || (phase.value === 'model' && modelInputMode.value === 'multiview')),
+  // 3D 建模默认走单图（原图）模式，不再依赖三视图或人工审核通过。
+  // 三视图建模降级为「可选增强」，此处保持关闭即可用原图直接生成 3D。
+  useMultiViewInput: computed(() => false),
   busy,
   busyMessage,
   modelInputMode,
@@ -1816,6 +1915,7 @@ onMounted(async () => {
   await loadProductCatalog()
   if (!(await ensureSession())) return
   restoreChatDraft()
+  void loadStepTimeline()
   if (revisionPromptRequested.value) {
     const revision = uni.getStorageSync('product_revision_prompt')
     const createdAt = Number(revision?.createdAt || 0)
@@ -2360,7 +2460,15 @@ onUnmounted(() => { persistChatDraft(); resolvePolicyDialog(false); stopModelPol
 <style scoped lang="scss">
 /* Final cascade: keep the supplied workshop visual over the legacy skin. */
 .page.chat-experience{min-height:100vh;padding:0;background:linear-gradient(155deg,#fff 0%,#f7fcfb 42%,#eaf8f5 100%);color:#202522}
-.chat{height:100vh;box-sizing:border-box;padding:calc(142rpx + env(safe-area-inset-top)) 38rpx 20rpx;background:transparent}
+.chat{height:100vh;box-sizing:border-box;padding:calc(210rpx + env(safe-area-inset-top)) 38rpx 20rpx;background:transparent}
+.step-timeline{position:fixed;z-index:39;top:calc(118rpx + env(safe-area-inset-top));right:0;left:0;display:flex;align-items:center;gap:10rpx;box-sizing:border-box;padding:12rpx 20rpx;overflow-x:auto;background:rgba(255,255,255,.97);border-bottom:1rpx solid rgba(25,126,108,.08);white-space:nowrap}
+.step-node{display:inline-flex;flex:0 0 auto;align-items:center;gap:8rpx;padding:9rpx 16rpx;border:1rpx solid #d5ece7;border-radius:999rpx;background:#f3fbf9;color:#5b7c72}
+.step-node.current{border-color:#35bda5;background:#e2f6f1;color:#1d8f7e}
+.step-mark{font-size:15rpx;font-weight:900}
+.step-node-text{display:flex;flex-direction:column;line-height:1.15}
+.step-label{font-size:15rpx;font-weight:800}
+.step-count{font-size:11rpx;color:#93a8a0}
+.step-redo{margin-left:2rpx;padding:0 4rpx;font-size:21rpx;color:#299f8c}
 .workspace-intro,.ai-disclosure{display:none}
 .message-row{gap:16rpx;margin:29rpx 0}.message-row.user{justify-content:flex-end}
 .message-avatar{display:block;flex:0 0 54rpx;width:54rpx;height:54rpx;border:0;border-radius:16rpx;background:transparent;box-shadow:none}

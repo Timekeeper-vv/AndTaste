@@ -15,6 +15,8 @@ import org.slf4j.LoggerFactory;
 import java.math.BigDecimal;
 import java.sql.PreparedStatement;
 import java.sql.Statement;
+import java.sql.Timestamp;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -49,8 +51,8 @@ public class ConsumerPointsRewardService {
             return;
         }
         if (initial.compareTo(BigDecimal.ZERO) > 0) {
-            jdbc.update("INSERT INTO consumer_credit_transaction (transaction_no,user_id,biz_type,amount,direction,status,balance_before,balance_after,remark,operator,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,DATE_ADD(NOW(),INTERVAL 30 DAY))",
-                    "ACT-" + UUID.randomUUID(), userId, "initial", initial, "recharge", "completed", BigDecimal.ZERO, initial, "系统初始化赠送额度", "system");
+            jdbc.update("INSERT INTO consumer_credit_transaction (transaction_no,user_id,biz_type,amount,direction,status,balance_before,balance_after,remark,operator,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                    "ACT-" + UUID.randomUUID(), userId, "initial", initial, "recharge", "completed", BigDecimal.ZERO, initial, "系统初始化赠送额度", "system", expiresInDays(30));
         }
     }
 
@@ -70,7 +72,7 @@ public class ConsumerPointsRewardService {
             KeyHolder key = new GeneratedKeyHolder();
             jdbc.update(connection -> {
                 PreparedStatement ps = connection.prepareStatement(
-                        "INSERT INTO consumer_credit_transaction (transaction_no,user_id,biz_type,amount,direction,status,balance_before,balance_after,remark,operator,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,DATE_ADD(NOW(),INTERVAL 30 DAY))",
+                        "INSERT INTO consumer_credit_transaction (transaction_no,user_id,biz_type,amount,direction,status,balance_before,balance_after,remark,operator,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                         Statement.RETURN_GENERATED_KEYS);
                 ps.setString(1, "ACT-" + UUID.randomUUID());
                 ps.setLong(2, userId);
@@ -82,6 +84,7 @@ public class ConsumerPointsRewardService {
                 ps.setBigDecimal(8, after);
                 ps.setString(9, remark);
                 ps.setString(10, "system");
+                ps.setTimestamp(11, expiresInDays(30));
                 return ps;
             }, key);
             return null;
@@ -131,7 +134,11 @@ public class ConsumerPointsRewardService {
     public Map<String, Object> expiringSoon(long userId) {
         return jdbc.queryForMap(
                 "SELECT COALESCE(SUM(amount),0) expiringAmount, MAX(expires_at) nearestExpiry FROM consumer_credit_transaction " +
-                        "WHERE user_id=? AND expires_at IS NOT NULL AND expires_at > NOW() AND expires_at <= DATE_ADD(NOW(),INTERVAL 3 DAY) " +
-                        "AND expired=0 AND biz_type IN ('reward','initial')", userId);
+                        "WHERE user_id=? AND expires_at IS NOT NULL AND expires_at > NOW() AND expires_at <= ? " +
+                        "AND expired=0 AND biz_type IN ('reward','initial')", userId, expiresInDays(3));
+    }
+
+    private Timestamp expiresInDays(int days) {
+        return Timestamp.valueOf(LocalDateTime.now().plusDays(days));
     }
 }

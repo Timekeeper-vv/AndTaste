@@ -21,7 +21,8 @@ class CreativeProjectServiceTest {
                 "jdbc:h2:mem:project_" + System.nanoTime() + ";MODE=MySQL;NON_KEYWORDS=USER;DB_CLOSE_DELAY=-1", "sa", "");
         jdbc = new JdbcTemplate(dataSource);
         jdbc.execute("CREATE TABLE creative_project (id BIGINT AUTO_INCREMENT PRIMARY KEY, project_no VARCHAR(120), user_id BIGINT, tenant_id BIGINT, name VARCHAR(180), theme VARCHAR(300), status VARCHAR(40), current_phase VARCHAR(40), current_version_id BIGINT, next_action VARCHAR(160), metadata_json CLOB, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
-        jdbc.execute("CREATE TABLE creative_project_version (id BIGINT AUTO_INCREMENT PRIMARY KEY, project_id BIGINT, version_no VARCHAR(100), version_number INT, version_label VARCHAR(160), phase VARCHAR(40), status VARCHAR(30), frozen_at TIMESTAMP NULL, frozen_by BIGINT NULL, freeze_reason VARCHAR(500), freeze_hash VARCHAR(128), brief_json CLOB, metadata_json CLOB, created_by BIGINT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
+        jdbc.execute("CREATE TABLE creative_project_version (id BIGINT AUTO_INCREMENT PRIMARY KEY, project_id BIGINT, version_no VARCHAR(100), version_number INT, version_label VARCHAR(160), step VARCHAR(40), parent_version_id BIGINT, branch_id BIGINT, source_asset_id BIGINT, phase VARCHAR(40), status VARCHAR(30), frozen_at TIMESTAMP NULL, frozen_by BIGINT NULL, freeze_reason VARCHAR(500), freeze_hash VARCHAR(128), brief_json CLOB, metadata_json CLOB, created_by BIGINT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
+        jdbc.execute("CREATE TABLE creative_project_branch (id BIGINT AUTO_INCREMENT PRIMARY KEY, project_id BIGINT, user_id BIGINT, name VARCHAR(160), source_step VARCHAR(40), parent_version_id BIGINT, status VARCHAR(24), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
         jdbc.execute("CREATE TABLE creative_project_event (id BIGINT AUTO_INCREMENT PRIMARY KEY, project_id BIGINT, version_id BIGINT, user_id BIGINT, event_type VARCHAR(60), from_phase VARCHAR(40), to_phase VARCHAR(40), next_action VARCHAR(160), actor_type VARCHAR(30), actor_id BIGINT, idempotency_key VARCHAR(120), payload_json CLOB, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
         jdbc.execute("CREATE TABLE creative_conversation_session (id BIGINT AUTO_INCREMENT PRIMARY KEY, session_no VARCHAR(80), user_id BIGINT, project_id BIGINT, version_id BIGINT, mode VARCHAR(24), status VARCHAR(24), updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
         jdbc.execute("CREATE TABLE creative_conversation_event (id BIGINT AUTO_INCREMENT PRIMARY KEY, session_id BIGINT, user_id BIGINT, project_id BIGINT, version_id BIGINT, payload_json CLOB)");
@@ -180,5 +181,32 @@ class CreativeProjectServiceTest {
 
         assertThat(jdbc.queryForObject("SELECT phase FROM creative_project_version WHERE id=?", String.class, versionId))
                 .isEqualTo("sample_accepted");
+    }
+
+    @Test
+    void createsBranchAndListsStepsWithoutLosingOldVersion() {
+        Map<String, Object> project = service.createProject(7L, "分支时间线", "文创摆件", Map.of());
+        long projectId = ((Number) project.get("id")).longValue();
+        long rootVersionId = ((Number) project.get("currentVersionId")).longValue();
+
+        Map<String, Object> branch = service.createBranch(projectId, rootVersionId, 7L, "image", "重新生成原图", null);
+        long branchVersionId = ((Number) branch.get("id")).longValue();
+        assertThat(branch.get("step")).isEqualTo("image");
+        assertThat(branch.get("parentVersionId")).isEqualTo(rootVersionId);
+        assertThat(branch.get("branchId")).isNotNull();
+        assertThat(jdbc.queryForObject("SELECT current_version_id FROM creative_project WHERE id=?", Long.class, projectId))
+                .isEqualTo(branchVersionId);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM creative_project_version WHERE project_id=?", Integer.class, projectId))
+                .isEqualTo(2);
+
+        Map<String, Object> steps = service.listSteps(projectId, 7L);
+        assertThat(((java.util.List<?>) steps.get("steps"))).hasSize(2);
+
+        // Switching back to the root keeps both versions and repoints current.
+        service.activateVersion(projectId, rootVersionId, 7L);
+        assertThat(jdbc.queryForObject("SELECT current_version_id FROM creative_project WHERE id=?", Long.class, projectId))
+                .isEqualTo(rootVersionId);
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM creative_project_version WHERE project_id=?", Integer.class, projectId))
+                .isEqualTo(2);
     }
 }

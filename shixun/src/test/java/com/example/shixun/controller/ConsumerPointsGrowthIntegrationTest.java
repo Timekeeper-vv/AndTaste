@@ -103,12 +103,16 @@ class ConsumerPointsGrowthIntegrationTest {
     }
 
     @Test
-    void shareRewardIsGrantedOnlyOncePerDay() throws Exception {
+    void shareRewardIsCappedAtFivePerDay() throws Exception {
         TestUser user = createUser("growth-share");
-        JsonNode claimed = postJson(BASE + "/share/claim", "{\"channel\":\"timeline\"}", user.token());
-        assertThat(claimed.path("points").asInt()).isEqualTo(80);
-        assertThat(balance(user.id())).isEqualByComparingTo("320");
+        // 分享朋友圈每日最多 5 次，前 5 次正常发放。
+        for (int i = 0; i < 5; i++) {
+            JsonNode claimed = postJson(BASE + "/share/claim", "{\"channel\":\"timeline\"}", user.token());
+            assertThat(claimed.path("points").asInt()).isEqualTo(80);
+        }
+        assertThat(balance(user.id())).isEqualByComparingTo("640");
 
+        // 第 6 次触发每日上限。
         mvc.perform(post(BASE + "/share/claim")
                         .header("Authorization", "Bearer " + user.token())
                         .contentType("application/json")
@@ -116,10 +120,10 @@ class ConsumerPointsGrowthIntegrationTest {
                 .andExpect(status().isBadRequest());
 
         assertThat(jdbc.queryForObject(
-                "SELECT COUNT(*) FROM consumer_points_share_claim WHERE user_id=?", Integer.class, user.id())).isEqualTo(1);
+                "SELECT COUNT(*) FROM consumer_points_share_claim WHERE user_id=?", Integer.class, user.id())).isEqualTo(5);
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM consumer_credit_transaction WHERE user_id=? AND biz_type='reward' AND amount=80", Integer.class, user.id()))
-                .isEqualTo(1);
+                .isEqualTo(5);
     }
 
     @Test
@@ -131,22 +135,21 @@ class ConsumerPointsGrowthIntegrationTest {
 
         assertThat(invites.bindOnRegistration(invitee.id(), code, null, null)).isTrue();
         assertThat(balance(inviter.id())).isEqualByComparingTo("320");
-        assertThat(balance(invitee.id())).isEqualByComparingTo("440");
         assertThat(jdbc.queryForObject(
                 "SELECT invite_code FROM consumer_points_invite_record WHERE invitee_id=?", String.class, invitee.id()))
                 .isEqualTo(code);
         assertThat(jdbc.queryForObject(
                 "SELECT inviter_points FROM consumer_points_invite_record WHERE invitee_id=?", Integer.class, invitee.id()))
                 .isEqualTo(80);
+        // 被邀请人 240 注册积分由 initial-balance 统一发放，绑定时不重复入账。
         assertThat(jdbc.queryForObject(
                 "SELECT invitee_points FROM consumer_points_invite_record WHERE invitee_id=?", Integer.class, invitee.id()))
-                .isEqualTo(200);
+                .isEqualTo(0);
 
         // 同一账号不能重复绑定，也不会重复发放。
         assertThat(invites.bindOnRegistration(invitee.id(), code, null, null)).isFalse();
         assertThat(jdbc.queryForObject(
                 "SELECT COUNT(*) FROM consumer_points_invite_record WHERE invitee_id=?", Integer.class, invitee.id())).isEqualTo(1);
-        assertThat(balance(invitee.id())).isEqualByComparingTo("440");
 
         // 无效邀请码、自己邀请自己都不生效。
         assertThat(invites.bindOnRegistration(createUser("growth-stranger").id(), "ZZZZZZZZ", null, null)).isFalse();
@@ -156,7 +159,7 @@ class ConsumerPointsGrowthIntegrationTest {
         assertThat(((Number) stats.get("invitedCount")).intValue()).isEqualTo(1);
         assertThat(((Number) stats.get("pointsEarned")).intValue()).isEqualTo(80);
         assertThat(stats.get("inviterPoints")).isEqualTo(80);
-        assertThat(stats.get("inviteePoints")).isEqualTo(200);
+        assertThat(stats.get("inviteePoints")).isEqualTo(240);
     }
 
     @Test

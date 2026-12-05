@@ -171,6 +171,8 @@ CREATE TABLE consumer_credit_transaction (
     balance_after DECIMAL(12,2),
     remark VARCHAR(2000),
     operator VARCHAR(100),
+    expires_at TIMESTAMP NULL,
+    expired TINYINT NOT NULL DEFAULT 0,
     created_at TIMESTAMP NULL
 );
 
@@ -205,8 +207,45 @@ CREATE TABLE consumer_points_share_claim (
     claim_date DATE NOT NULL,
     channel VARCHAR(20) NOT NULL DEFAULT 'timeline',
     points INT NOT NULL DEFAULT 80,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE consumer_invite_cash_account (
+    user_id BIGINT NOT NULL PRIMARY KEY,
+    balance DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    total_earned DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    total_withdrawn DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+    task_count INT NOT NULL DEFAULT 0,
     created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (user_id, claim_date)
+    updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE consumer_invite_cash_ledger (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    inviter_id BIGINT NOT NULL,
+    invitee_id BIGINT NOT NULL,
+    order_no VARCHAR(80),
+    order_amount DECIMAL(12,2) NOT NULL,
+    commission DECIMAL(12,2) NOT NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE consumer_invite_withdrawal (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    amount DECIMAL(12,2) NOT NULL,
+    status VARCHAR(24) NOT NULL DEFAULT 'pending',
+    reviewed_by VARCHAR(80),
+    reviewed_at TIMESTAMP NULL,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE user_deletion_record (
+    id BIGINT AUTO_INCREMENT PRIMARY KEY,
+    user_id BIGINT NOT NULL,
+    identifier VARCHAR(255) NOT NULL,
+    identifier_type VARCHAR(20) NOT NULL,
+    deleted_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE consumer_points_checkin (
