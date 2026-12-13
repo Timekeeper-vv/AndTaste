@@ -468,6 +468,8 @@ export interface ProjectStepVersion {
   parentVersionId?: number
   branchId?: number
   sourceAssetId?: number
+  assetId?: number
+  assetType?: string
   phase?: string
   status?: string
   active?: boolean

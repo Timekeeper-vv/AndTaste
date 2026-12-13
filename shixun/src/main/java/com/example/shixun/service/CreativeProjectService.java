@@ -672,13 +672,16 @@ public class CreativeProjectService {
         for (Map<String, Object> version : versions) byId.put(number(version.get("id")).longValue(), version);
 
         // Walk the active chain from the current version back through parents.
-        Set<Long> active = new LinkedHashSet<>();
-        Long cursor = currentVersion == null ? null : currentVersion.longValue();
-        while (cursor != null) {
-            Map<String, Object> version = byId.get(cursor);
-            if (version == null || !active.add(cursor)) break;
-            Number parent = number(version.get("parentVersionId"));
-            cursor = parent == null ? null : parent.longValue();
+        Set<Long> active = activeVersionIds(byId, currentVersion == null ? null : currentVersion.longValue());
+
+        // Resolve each version's latest output asset for the timeline thumbnail.
+        Map<Long, Map<String, Object>> assetByVersion = new LinkedHashMap<>();
+        List<Map<String, Object>> versionAssets = jdbc.queryForList(
+                "SELECT version_id versionId, id assetId, asset_type assetType FROM digital_asset " +
+                        "WHERE project_id=? AND version_id IS NOT NULL ORDER BY id DESC", projectId);
+        for (Map<String, Object> asset : versionAssets) {
+            Number assetVersionId = number(asset.get("versionId"));
+            if (assetVersionId != null) assetByVersion.putIfAbsent(assetVersionId.longValue(), asset);
         }
 
         Map<String, List<Map<String, Object>>> grouped = new LinkedHashMap<>();
@@ -686,6 +689,11 @@ public class CreativeProjectService {
             String step = stepOf(text(version.get("step")), text(version.get("phase")));
             version.put("step", step);
             version.put("active", active.contains(number(version.get("id")).longValue()));
+            Map<String, Object> asset = assetByVersion.get(number(version.get("id")).longValue());
+            if (asset != null) {
+                version.put("assetId", asset.get("assetId"));
+                version.put("assetType", asset.get("assetType"));
+            }
             grouped.computeIfAbsent(step, key -> new ArrayList<>()).add(version);
         }
 
@@ -704,6 +712,39 @@ public class CreativeProjectService {
         result.put("currentVersionId", currentVersion);
         result.put("steps", steps);
         return result;
+    }
+
+    /** Walks the parent chain of {@code byId} from the current version back to the root. */
+    private Set<Long> activeVersionIds(Map<Long, Map<String, Object>> byId, Long currentVersionId) {
+        Set<Long> active = new LinkedHashSet<>();
+        Long cursor = currentVersionId;
+        while (cursor != null) {
+            Map<String, Object> version = byId.get(cursor);
+            if (version == null || !active.add(cursor)) break;
+            Number parent = number(version.get("parentVersionId"));
+            cursor = parent == null ? null : parent.longValue();
+        }
+        return active;
+    }
+
+    /**
+     * Resolves the ancestor version ids for a project version, so a conversation
+     * read model can return only the events that belong to the active chain.
+     * Callers are responsible for having already authorized the project access.
+     */
+    public Set<Long> activeVersionIds(Long projectId, Long versionId) {
+        Set<Long> active = new LinkedHashSet<>();
+        Long cursor = versionId;
+        while (cursor != null) {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                    "SELECT parent_version_id parentVersionId FROM creative_project_version WHERE id=? AND project_id=?",
+                    cursor, projectId);
+            if (rows.isEmpty()) break;
+            if (!active.add(cursor)) break;
+            Number parent = number(rows.get(0).get("parentVersionId"));
+            cursor = parent == null ? null : parent.longValue();
+        }
+        return active;
     }
 
     /**

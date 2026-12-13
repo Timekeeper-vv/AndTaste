@@ -8,20 +8,42 @@
         <view class="workshop-action-button" aria-label="更多操作" @tap="openWorkspaceMenu">操作</view>
       </view>
     </view>
-    <view v-if="projectId" class="step-timeline">
-      <view
-        v-for="step in STEP_ORDER"
-        :key="step"
-        class="step-node"
-        :class="{ current: currentStepForPhase() === step, done: stepDone(step) }"
-        @tap="jumpToStep(step)"
-      >
-        <text class="step-mark">{{ stepMark(step) }}</text>
-        <view class="step-node-text">
-          <text class="step-label">{{ STEP_LABELS[step] }}</text>
-          <text v-if="stepVersionCount(step) > 1" class="step-count">{{ stepVersionCount(step) }} 版</text>
+    <view v-if="projectId" class="step-timeline-wrap">
+      <view class="step-timeline">
+        <view
+          v-for="step in STEP_ORDER"
+          :key="step"
+          class="step-node"
+          :class="{ current: currentStepForPhase() === step, done: stepDone(step), expanded: expandedStep === step }"
+          @tap="jumpToStep(step)"
+        >
+          <text class="step-mark">{{ stepMark(step) }}</text>
+          <view class="step-node-text">
+            <text class="step-label">{{ STEP_LABELS[step] }}</text>
+            <text v-if="stepVersionCount(step) > 1" class="step-count" @tap.stop="toggleStepVersions(step)">{{ stepVersionCount(step) }} 版 ›</text>
+          </view>
+          <text class="step-redo" aria-label="重新生成" @tap.stop="redoStep(step)">↻</text>
         </view>
-        <text class="step-redo" aria-label="重新生成" @tap.stop="redoStep(step)">↻</text>
+      </view>
+      <view v-if="expandedStep" class="step-version-panel">
+        <view class="step-version-head">
+          <text>{{ STEP_LABELS[expandedStep] }} · 历史版本（点击缩略图切回查看）</text>
+          <text class="step-version-close" @tap="expandedStep = null">收起</text>
+        </view>
+        <scroll-view scroll-x class="step-version-list" :show-scrollbar="false">
+          <view
+            v-for="v in stepVersions(expandedStep)"
+            :key="v.id"
+            class="step-version-item"
+            :class="{ current: isCurrentVersion(v) }"
+            @tap="switchVersion(expandedStep, v)"
+          >
+            <image v-if="versionThumb(v)" :src="versionThumb(v)" mode="aspectFill" class="step-version-thumb" />
+            <view v-else class="step-version-thumb step-version-thumb-empty"><text>{{ stepMark(expandedStep) }}</text></view>
+            <text class="step-version-no">V{{ v.versionNumber }}</text>
+            <text v-if="isCurrentVersion(v)" class="step-version-current">当前</text>
+          </view>
+        </scroll-view>
       </view>
     </view>
     <scroll-view class="chat" :class="{ 'chat-with-quick-replies': chatQuickReplies.length > 0 }" scroll-y :scroll-into-view="scrollIntoView" scroll-with-animation>
@@ -192,6 +214,7 @@ import {
   type ConversationSession,
   type ConversationQuickReply,
   type CreatorCampaign,
+  type ProjectStepVersion,
   type SeedreamMultiViewImage,
   type SeedreamProductionSimulationImage,
 } from '../../api/creative'
@@ -1039,6 +1062,7 @@ const conversationSession = useConversationSession({
 const {
   ensureSession,
   saveEvent,
+  restoreSession,
 } = conversationSession
 
 const STEP_ORDER = ['brief', 'image', 'multiview', 'model'] as const
@@ -1053,6 +1077,54 @@ const stepTimeline = useStepTimeline({
   onActivated: activatedId => { versionId.value = Number(activatedId) || versionId.value },
 })
 const { steps: stepNodes, load: loadStepTimeline } = stepTimeline
+
+// 历史版本切换：展开某一步的版本列表，点缩略图切回查看（旧结果保留）。
+const expandedStep = ref<string | null>(null)
+const versionThumbnails = ref<Record<number, string>>({})
+
+function stepVersions(step: string) {
+  return stepNodes.value.find(node => node.step === step)?.versions || []
+}
+
+async function loadVersionThumbnails(step: string) {
+  for (const version of stepVersions(step)) {
+    const assetId = Number(version.assetId)
+    if (!assetId || versionThumbnails.value[assetId]) continue
+    const url = await freshAssetPreview(assetId)
+    if (url) versionThumbnails.value[assetId] = url
+  }
+}
+
+function toggleStepVersions(step: string) {
+  if (expandedStep.value === step) {
+    expandedStep.value = null
+  } else {
+    expandedStep.value = step
+    void loadVersionThumbnails(step)
+  }
+}
+
+function versionThumb(version: ProjectStepVersion) {
+  const assetId = Number(version?.assetId)
+  return assetId ? (versionThumbnails.value[assetId] || '') : ''
+}
+
+function isCurrentVersion(version: ProjectStepVersion) {
+  return Number(version?.id) === Number(versionId.value)
+}
+
+async function switchVersion(step: string, version: ProjectStepVersion) {
+  const targetId = Number(version?.id)
+  if (!targetId || busy.value || isCurrentVersion(version)) return
+  try {
+    await stepTimeline.activate(targetId)
+    await restoreSession(Number(sessionId.value))
+    expandedStep.value = null
+    uni.showToast({ title: `已切换到 ${STEP_LABELS[step]} V${version.versionNumber || ''}`, icon: 'none' })
+  } catch (error: any) {
+    uni.showToast({ title: error?.message || '切换版本失败', icon: 'none' })
+  }
+}
 
 async function redoStep(step: string) {
   if (busy.value) return
@@ -2469,14 +2541,25 @@ onUnmounted(() => { persistChatDraft(); resolvePolicyDialog(false); stopModelPol
 /* Final cascade: keep the supplied workshop visual over the legacy skin. */
 .page.chat-experience{min-height:100vh;padding:0;background:linear-gradient(155deg,#fff 0%,#f7fcfb 42%,#eaf8f5 100%);color:#202522}
 .chat{height:100vh;box-sizing:border-box;padding:calc(210rpx + env(safe-area-inset-top)) 38rpx 20rpx;background:transparent}
-.step-timeline{position:fixed;z-index:39;top:calc(118rpx + env(safe-area-inset-top));right:0;left:0;display:flex;align-items:center;gap:10rpx;box-sizing:border-box;padding:12rpx 20rpx;overflow-x:auto;background:rgba(255,255,255,.97);border-bottom:1rpx solid rgba(25,126,108,.08);white-space:nowrap}
+.step-timeline-wrap{position:fixed;z-index:39;top:calc(118rpx + env(safe-area-inset-top));right:0;left:0;background:rgba(255,255,255,.97)}
+.step-timeline{display:flex;align-items:center;gap:10rpx;box-sizing:border-box;padding:12rpx 20rpx;overflow-x:auto;border-bottom:1rpx solid rgba(25,126,108,.08);white-space:nowrap}
 .step-node{display:inline-flex;flex:0 0 auto;align-items:center;gap:8rpx;padding:9rpx 16rpx;border:1rpx solid #d5ece7;border-radius:999rpx;background:#f3fbf9;color:#5b7c72}
 .step-node.current{border-color:#35bda5;background:#e2f6f1;color:#1d8f7e}
 .step-mark{font-size:15rpx;font-weight:900}
 .step-node-text{display:flex;flex-direction:column;line-height:1.15}
 .step-label{font-size:15rpx;font-weight:800}
-.step-count{font-size:11rpx;color:#93a8a0}
+.step-count{font-size:11rpx;color:#93a8a0;padding:2rpx 0}
 .step-redo{margin-left:2rpx;padding:0 4rpx;font-size:21rpx;color:#299f8c}
+.step-version-panel{padding:12rpx 20rpx 16rpx;border-bottom:1rpx solid rgba(25,126,108,.08)}
+.step-version-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:12rpx;font-size:22rpx;color:#5b7c72;font-weight:700}
+.step-version-close{font-size:20rpx;color:#93a8a0;font-weight:400}
+.step-version-list{display:flex;gap:14rpx}
+.step-version-item{position:relative;flex:0 0 auto;width:132rpx;display:flex;flex-direction:column;align-items:center;gap:6rpx}
+.step-version-thumb{width:120rpx;height:120rpx;border-radius:14rpx;background:#f0f5f3;border:2rpx solid transparent}
+.step-version-thumb-empty{display:flex;align-items:center;justify-content:center;color:#9fb5ad;font-weight:900;font-size:32rpx}
+.step-version-item.current .step-version-thumb{border-color:#35bda5}
+.step-version-no{font-size:20rpx;color:#5b7c72;font-weight:700}
+.step-version-current{position:absolute;top:-8rpx;right:-4rpx;padding:2rpx 10rpx;font-size:16rpx;color:#fff;background:#35bda5;border-radius:999rpx}
 .workspace-intro,.ai-disclosure{display:none}
 .message-row{gap:16rpx;margin:29rpx 0}.message-row.user{justify-content:flex-end}
 .message-avatar{display:block;flex:0 0 54rpx;width:54rpx;height:54rpx;border:0;border-radius:16rpx;background:transparent;box-shadow:none}

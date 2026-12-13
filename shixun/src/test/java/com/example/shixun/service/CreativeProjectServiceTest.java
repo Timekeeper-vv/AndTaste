@@ -26,6 +26,7 @@ class CreativeProjectServiceTest {
         jdbc.execute("CREATE TABLE creative_project_event (id BIGINT AUTO_INCREMENT PRIMARY KEY, project_id BIGINT, version_id BIGINT, user_id BIGINT, event_type VARCHAR(60), from_phase VARCHAR(40), to_phase VARCHAR(40), next_action VARCHAR(160), actor_type VARCHAR(30), actor_id BIGINT, idempotency_key VARCHAR(120), payload_json CLOB, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
         jdbc.execute("CREATE TABLE creative_conversation_session (id BIGINT AUTO_INCREMENT PRIMARY KEY, session_no VARCHAR(80), user_id BIGINT, project_id BIGINT, version_id BIGINT, mode VARCHAR(24), status VARCHAR(24), updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)");
         jdbc.execute("CREATE TABLE creative_conversation_event (id BIGINT AUTO_INCREMENT PRIMARY KEY, session_id BIGINT, user_id BIGINT, project_id BIGINT, version_id BIGINT, payload_json CLOB)");
+        jdbc.execute("CREATE TABLE digital_asset (id BIGINT AUTO_INCREMENT PRIMARY KEY, project_id BIGINT, version_id BIGINT, asset_type VARCHAR(30))");
         service = new CreativeProjectService(jdbc, new ObjectMapper());
     }
 

@@ -1446,10 +1446,14 @@ public class ConversationalCreativeController {
         CreativeProjectService.ProjectRef project = projects.ensureForSession(id, userId, text(result.get("mode")));
         result.put("projectId", project.projectId());
         result.put("versionId", project.versionId());
-        List<Map<String, Object>> rows = jdbc.queryForList("SELECT id,step,event_type eventType,payload_json payloadJson,created_at createdAt FROM creative_conversation_event WHERE session_id=? AND user_id=? ORDER BY id ASC", id, userId);
+        Set<Long> activeChain = projects.activeVersionIds(project.projectId(), project.versionId());
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT id,version_id versionId,step,event_type eventType,payload_json payloadJson,created_at createdAt FROM creative_conversation_event WHERE session_id=? AND user_id=? ORDER BY id ASC", id, userId);
         List<Map<String, Object>> events = new ArrayList<>();
         for (Map<String, Object> row : rows) {
+            Object rawVersionId = row.get("versionId");
+            if (rawVersionId instanceof Number n && !activeChain.contains(n.longValue())) continue;
             Map<String, Object> event = new LinkedHashMap<>(row);
+            event.remove("versionId");
             Object raw = row.get("payloadJson");
             try { event.put("payload", mapper.readValue(String.valueOf(raw), new TypeReference<Object>() {})); }
             catch (Exception ignored) { event.put("payload", Map.of()); }
