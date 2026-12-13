@@ -1073,14 +1073,22 @@ async function redoStep(step: string) {
   })
   if (!confirmed) return
   try {
-    await stepTimeline.branch(parentVersionId, step, `重新生成${label}`,
-      step === 'multiview' || step === 'model' ? generatedAssetId.value : undefined)
     if (step === 'image') {
+      await stepTimeline.branch(parentVersionId, 'image', `重新生成${label}`, undefined)
       clearGeneratedOutputForNewDirection()
       await generateProductImage()
     } else if (step === 'multiview') {
+      // 修改三视图 = 先重新生成原图，再用新原图生成三视图
+      const imageVersion = await stepTimeline.branch(parentVersionId, 'image', `重新生成${STEP_LABELS.image}`, undefined)
+      clearGeneratedOutputForNewDirection()
+      await generateProductImage()
+      if (!generatedAssetId.value) throw new Error('原图重新生成失败，未生成新三视图')
+      const imageVersionId = Number(imageVersion?.id)
+      if (!imageVersionId) throw new Error('原图版本创建失败')
+      await stepTimeline.branch(imageVersionId, 'multiview', `重新生成${label}`, generatedAssetId.value)
       await generateMultiView()
     } else if (step === 'model') {
+      await stepTimeline.branch(parentVersionId, 'model', `重新生成${label}`, generatedAssetId.value)
       await generateModel()
     }
   } catch (error: any) {
