@@ -46,6 +46,10 @@
         </scroll-view>
       </view>
     </view>
+    <view v-if="multiViewRedoBase" class="multiview-retry-banner">
+      <text class="multiview-retry-text">原图已重新生成，三视图尚未完成</text>
+      <text class="multiview-retry-btn" @tap="retryMultiViewOnly">重试三视图（不重跑原图）</text>
+    </view>
     <scroll-view class="chat" :class="{ 'chat-with-quick-replies': chatQuickReplies.length > 0 }" scroll-y :scroll-into-view="scrollIntoView" scroll-with-animation>
       <view class="workspace-intro">
         <view class="workspace-intro-top"><view class="online-mark"><view class="online-dot" /><text>AI 工作台</text></view><text class="workspace-ref">{{ projectId ? `项目 ${projectId}` : '新项目' }}</text></view>
@@ -116,7 +120,7 @@
           <view class="result-tool" @tap="startRefinement"><view class="result-tool-icon">↻</view><text>重新生成</text></view>
           <view class="result-tool" @tap="goPreviousStep"><view class="result-tool-icon">□</view><text>重新编辑</text></view>
           <view class="result-tool primary" @tap="generateMultiView"><view class="result-tool-icon">▥</view><text>三视图</text></view>
-          <view class="result-tool" @tap="generateModel"><view class="result-tool-icon tool-3d">3D</view><text>3D</text></view>
+          <view class="result-tool" @tap="generateModelGuarded"><view class="result-tool-icon tool-3d">3D</view><text>3D</text></view>
           <view class="result-tool" @tap="submitCurrentForReview"><view class="result-tool-icon">✓</view><text>提交审核</text></view>
         </view>
       </view>
@@ -136,7 +140,7 @@
         <button v-if="canSubmitMultiViewReview" class="dark-button full-button" :loading="multiviewBundleSubmitting" @tap="submitMultiViewReview">提交生产模拟图审核 <text>›</text></button>
         <button v-else-if="multiviewBundleStatus === 'review'" class="outline-button full-button" disabled>审核中，请等待平台反馈</button>
         <button v-if="multiviewBundleStatus === 'approved'" class="dark-button full-button" @tap="applyMultiViewProduction">申请打样 <text>›</text></button>
-        <button class="outline-button full-button" :loading="busy" @tap="generateModel">继续生成 3D（用原图）</button>
+        <button class="outline-button full-button" :loading="busy" @tap="generateModelGuarded">继续生成 3D（用原图）</button>
         <view class="result-tool-row">
           <view class="result-tool" @tap="redoStep('multiview')"><view class="result-tool-icon">↻</view><text>重新生成三视图</text></view>
           <view class="result-tool" @tap="goPreviousStep"><view class="result-tool-icon">□</view><text>回到产品图</text></view>
@@ -149,7 +153,7 @@
         <view v-if="modelTask" class="model-progress"><view class="progress-row"><text>建模进度</text><text>{{ normalizedModelProgress }}%</text></view><view class="model-progress-track"><view class="model-progress-value" :style="{ width: `${normalizedModelProgress}%` }" /></view></view>
         <text v-if="modelTask?.errorMessage" class="model-error">{{ modelTask.errorMessage }}</text>
         <button v-if="modelTask && !isModelTaskTerminal" class="outline-button full-button" :loading="modelRefreshing" @tap="refreshModelTask">刷新进度</button>
-        <button v-if="isModelTaskFailed" class="dark-button full-button" :loading="busy" @tap="generateModel">重新提交 3D 建模</button>
+        <button v-if="isModelTaskFailed" class="dark-button full-button" :loading="busy" @tap="generateModelGuarded">重新提交 3D 建模</button>
         <button class="dark-button full-button" @tap="goWorks">{{ isModelTaskSucceeded ? '查看已完成的 3D 作品' : '查看我的作品' }}</button>
         <button v-if="isModelTaskSucceeded" class="outline-button full-button" @tap="openCommercial">申请打样 / 商品化</button>
       </view>
@@ -205,11 +209,13 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
-import { onHide, onLoad, onUnload } from '@dcloudio/uni-app'
+import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import AiGeneratedNotice from '../../components/AiGeneratedNotice.vue'
 import {
   getAssetPreviewAccess,
   getConversations,
+  getCreditRules,
+  getCredits,
   uploadReference,
   type ConversationSession,
   type ConversationQuickReply,
@@ -1126,6 +1132,100 @@ async function switchVersion(step: string, version: ProjectStepVersion) {
   }
 }
 
+// 断点续传：三视图重做中，原图生成成功后记录分支状态；三视图失败可只重试三视图，不重跑原图。
+const multiViewRedoBase = ref<{ imageVersionId: number; multiViewVersionId: number | null } | null>(null)
+
+async function finishMultiViewRedo() {
+  const base = multiViewRedoBase.value
+  if (!base) return
+  if (!base.multiViewVersionId) {
+    const mvVersion = await stepTimeline.branch(base.imageVersionId, 'multiview', '重新生成三视图', generatedAssetId.value)
+    base.multiViewVersionId = Number(mvVersion?.id) || null
+  }
+  for (let attempt = 0; ; attempt++) {
+    try {
+      await generateMultiView()
+      multiViewRedoBase.value = null
+      return
+    } catch (error) {
+      if (attempt >= 1) throw error // 自动重试 1 次后仍失败，交给用户手动重试
+    }
+  }
+}
+
+async function retryMultiViewOnly() {
+  if (!multiViewRedoBase.value || busy.value) return
+  try {
+    await finishMultiViewRedo()
+    uni.showToast({ title: '三视图已重新生成', icon: 'none' })
+  } catch (error: any) {
+    uni.showToast({ title: error?.message || '三视图生成失败，可再次重试', icon: 'none' })
+  }
+}
+
+// 积分扣费提示：加载当前规则与余额，生成/重做前提示消耗并拦截余额不足。
+const creditCosts = ref({ image2d: 120, multiView: 450, imageTo3d: 1680 })
+const creditBalance = ref<number | null>(null)
+
+function formatCredit(value: number) {
+  return Number.isInteger(value) ? String(value) : String(Number(value.toFixed(2)))
+}
+
+function creditCostFor(step: string) {
+  if (step === 'image') return creditCosts.value.image2d
+  if (step === 'multiview') return creditCosts.value.multiView
+  if (step === 'model') return creditCosts.value.imageTo3d
+  return 0
+}
+
+async function loadCreditRules() {
+  try {
+    const rules = await getCreditRules()
+    const next = (key: string, fallback: number) => {
+      const value = Number(rules?.[key])
+      return Number.isFinite(value) && value >= 0 ? value : fallback
+    }
+    creditCosts.value = {
+      image2d: next('image2d', 120),
+      multiView: next('multiView', 450),
+      imageTo3d: next('imageTo3d', 1680),
+    }
+  } catch {
+    // 规则接口不可用时保留默认价格，最终仍由提交接口校验并扣减。
+  }
+}
+
+async function loadCreditBalance() {
+  try {
+    const result = await getCredits()
+    const balance = Number(result?.creditAccount?.balance)
+    if (Number.isFinite(balance)) creditBalance.value = balance
+  } catch {
+    // 余额不可用时交给后端拦截。
+  }
+}
+
+async function ensureCredit(step: string): Promise<boolean> {
+  const cost = creditCostFor(step)
+  if (cost <= 0) return true
+  if (creditBalance.value == null) return true // 未加载到余额时，交给后端拦截
+  if (creditBalance.value < cost) {
+    const goRecharge = await new Promise<boolean>(resolve => {
+      uni.showModal({
+        title: '积分不足',
+        content: `本次需消耗 ${formatCredit(cost)} 积分，当前可用 ${formatCredit(creditBalance.value!)}。是否前往充值？`,
+        confirmText: '去充值',
+        cancelText: '取消',
+        success: r => resolve(Boolean(r.confirm)),
+        fail: () => resolve(false),
+      })
+    })
+    if (goRecharge) uni.navigateTo({ url: '/pages/recharge/index' })
+    return false
+  }
+  return true
+}
+
 async function redoStep(step: string) {
   if (busy.value) return
   const parentVersionId = versionId.value
@@ -1134,16 +1234,18 @@ async function redoStep(step: string) {
     return
   }
   const label = STEP_LABELS[step] || step
+  const cost = creditCostFor(step)
   const confirmed = await new Promise<boolean>(resolve => {
     uni.showModal({
       title: `重新生成${label}`,
-      content: '旧结果会保留为历史版本，可随时在时间线上切回。继续吗？',
+      content: `旧结果会保留为历史版本，可随时在时间线上切回。本次将消耗 ${formatCredit(cost)} 积分。继续吗？`,
       confirmText: '重新生成',
       success: result => resolve(Boolean(result.confirm)),
       fail: () => resolve(false),
     })
   })
   if (!confirmed) return
+  if (!(await ensureCredit(step))) return
   try {
     if (step === 'image') {
       await stepTimeline.branch(parentVersionId, 'image', `重新生成${label}`, undefined)
@@ -1157,8 +1259,8 @@ async function redoStep(step: string) {
       if (!generatedAssetId.value) throw new Error('原图重新生成失败，未生成新三视图')
       const imageVersionId = Number(imageVersion?.id)
       if (!imageVersionId) throw new Error('原图版本创建失败')
-      await stepTimeline.branch(imageVersionId, 'multiview', `重新生成${label}`, generatedAssetId.value)
-      await generateMultiView()
+      multiViewRedoBase.value = { imageVersionId, multiViewVersionId: null }
+      await finishMultiViewRedo()
     } else if (step === 'model') {
       await stepTimeline.branch(parentVersionId, 'model', `重新生成${label}`, generatedAssetId.value)
       await generateModel()
@@ -1575,6 +1677,7 @@ const imageGeneration = useImageGeneration({
 })
 
 async function generateProductImage() {
+  if (!(await ensureCredit('image'))) return
   try {
     await imageGeneration.generateProductImage()
   } catch (error: any) {
@@ -1659,6 +1762,7 @@ const multiViewGeneration = useMultiViewGeneration({
 const { hasCompleteThreeViews } = multiViewGeneration
 
 async function generateMultiView() {
+  if (!(await ensureCredit('multiview'))) return
   try {
     await multiViewGeneration.generateMultiView()
   } catch (error: any) {
@@ -1755,6 +1859,11 @@ const {
   generateModel,
   clearModelGeneration,
 } = modelGeneration
+
+async function generateModelGuarded() {
+  if (!(await ensureCredit('model'))) return
+  await generateModel()
+}
 
 const conversationChat = useConversationChat({
   sessionId,
@@ -1996,6 +2105,8 @@ onMounted(async () => {
   if (!(await ensureSession())) return
   restoreChatDraft()
   void loadStepTimeline()
+  void loadCreditRules()
+  void loadCreditBalance()
   if (revisionPromptRequested.value) {
     const revision = uni.getStorageSync('product_revision_prompt')
     const createdAt = Number(revision?.createdAt || 0)
@@ -2023,6 +2134,13 @@ onMounted(async () => {
 onHide(persistChatDraft)
 onUnload(persistChatDraft)
 onUnmounted(() => { persistChatDraft(); resolvePolicyDialog(false); stopModelPolling() })
+
+// 从审核/打样/生产等子页面返回时，刷新作品包审核状态与 3D 进度，保证「提交审核 → 打样」串联状态及时更新。
+onShow(() => {
+  if (!projectId.value || !sessionId.value) return
+  if (phase.value === 'multiview' && hasCompleteThreeViews.value) void restoreCurrentMultiViewBundle()
+  if (phase.value === 'model' && modelTask.value && !isModelTaskTerminal.value) void scheduleModelPolling(true)
+})
 </script>
 
 <style scoped lang="scss">
@@ -2560,6 +2678,9 @@ onUnmounted(() => { persistChatDraft(); resolvePolicyDialog(false); stopModelPol
 .step-version-item.current .step-version-thumb{border-color:#35bda5}
 .step-version-no{font-size:20rpx;color:#5b7c72;font-weight:700}
 .step-version-current{position:absolute;top:-8rpx;right:-4rpx;padding:2rpx 10rpx;font-size:16rpx;color:#fff;background:#35bda5;border-radius:999rpx}
+.multiview-retry-banner{position:fixed;z-index:39;top:calc(190rpx + env(safe-area-inset-top));right:0;left:0;display:flex;justify-content:space-between;align-items:center;gap:16rpx;box-sizing:border-box;padding:14rpx 20rpx;background:#fff7e6;border-bottom:1rpx solid #f0e0c0}
+.multiview-retry-text{font-size:22rpx;color:#8a6d3b}
+.multiview-retry-btn{flex:0 0 auto;padding:8rpx 20rpx;font-size:22rpx;color:#fff;background:#e6a23c;border-radius:999rpx;font-weight:700}
 .workspace-intro,.ai-disclosure{display:none}
 .message-row{gap:16rpx;margin:29rpx 0}.message-row.user{justify-content:flex-end}
 .message-avatar{display:block;flex:0 0 54rpx;width:54rpx;height:54rpx;border:0;border-radius:16rpx;background:transparent;box-shadow:none}
@@ -2568,7 +2689,7 @@ onUnmounted(() => { persistChatDraft(); resolvePolicyDialog(false); stopModelPol
 .bubble{padding:22rpx 28rpx;border:1rpx solid #d8f1ed;border-radius:32rpx;background:#fff;box-shadow:0 0 14rpx rgba(30,211,186,.1)}.bubble text,.user .bubble text{color:rgba(22,27,25,.82);font-size:24rpx;line-height:1.6}.user .bubble{border-color:#d8f1ed;border-radius:32rpx;background:#fff}.message-actions{display:none}
 .image-bubble{width:100%;max-width:560rpx;padding:10rpx}.message-image,.message-image-loading{height:360rpx;border-radius:24rpx;background:#edf7f5}
 .thinking-row{gap:16rpx;margin:29rpx 0}.thinking-bubble{padding:21rpx 27rpx;border:1rpx solid #d8f1ed;border-radius:32rpx;background:#fff;box-shadow:0 0 14rpx rgba(30,211,186,.1)}.thinking-title{color:#397a6d;font-size:23rpx}.thinking-detail{color:#788782;font-size:20rpx}
-.output-surface{margin:30rpx 36rpx 30rpx 70rpx;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none}.output-header{align-items:flex-start;margin-bottom:13rpx}.surface-kicker{color:#8a9692;font-size:18rpx;letter-spacing:0}.surface-title{margin-top:6rpx;color:#303936;font-size:24rpx;font-weight:600}.output-status{padding-top:4rpx;color:#5e8e81;font-size:17rpx}.status-check{width:29rpx;height:29rpx;background:#dff5ef;color:#299f8c;font-size:18rpx}
+.output-surface{margin:30rpx 36rpx 30rpx 70rpx;padding:22rpx 28rpx;border:1rpx solid #d8f1ed;border-radius:32rpx;background:#fff;box-shadow:0 0 14rpx rgba(30,211,186,.1)}.output-header{align-items:flex-start;margin-bottom:13rpx}.surface-kicker{color:#8a9692;font-size:18rpx;letter-spacing:0}.surface-title{margin-top:6rpx;color:#303936;font-size:24rpx;font-weight:600}.output-status{padding-top:4rpx;color:#5e8e81;font-size:17rpx}.status-check{width:29rpx;height:29rpx;background:#dff5ef;color:#299f8c;font-size:18rpx}
 .visual-frame{margin-top:15rpx;overflow:hidden;border:1rpx solid #dcf0ec;border-radius:32rpx;background:#fff;box-shadow:0 0 15rpx rgba(22,203,178,.08)}.result-image{height:420rpx;background:#fff}.result-placeholder{height:310rpx;background:#fff}.visual-badge{top:17rpx;left:17rpx;border:0;border-radius:18rpx;background:rgba(37,168,145,.88);font-size:17rpx}.output-info{padding:15rpx 4rpx 4rpx}.output-info view text:first-child{font-size:23rpx}.output-info view text:last-child{margin-top:5rpx;color:#66736e;font-size:19rpx}.output-open{color:#299f8c;font-size:18rpx}
 .simulation-frame,.view-card,.model-summary,.bundle-review-state{border-color:#d8eeea;background:#fff}.simulation-frame{border-radius:28rpx}.view-card{border-radius:20rpx}.dark-button{background:linear-gradient(135deg,#45cdb4,#2aa991)}.outline-button{border-color:#8fcbbc;background:#f6fffc;color:#328d7b}
 .composer-dock{right:0;bottom:0;left:0;padding:9rpx 38rpx calc(22rpx + env(safe-area-inset-bottom));border-top:0;background:linear-gradient(180deg,rgba(244,252,250,0),rgba(244,252,250,.96) 17%,#f4fcfa 42%);box-shadow:none;backdrop-filter:blur(15rpx)}
