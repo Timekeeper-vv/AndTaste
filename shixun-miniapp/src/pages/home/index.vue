@@ -537,8 +537,6 @@ function showNextPopup() {
 }
 
 async function buildPopupQueue() {
-  // 先同步标记「今天已弹」，避免下面 await 期间 onShow 再次触发导致重复弹窗。
-  markEntryPopupsShown()
   popupQueue = []
   let checkedIn = true
   let expiring = 0
@@ -546,7 +544,13 @@ async function buildPopupQueue() {
     const overview = await getActivityOverview()
     checkedIn = !!overview?.checkin?.checkedIn
     expiring = Number(overview?.pointsExpiring?.expiringAmount) || 0
-  } catch { /* 获取失败不弹签到，避免打扰 */ }
+  } catch {
+    // 登录态失效时客户端会清空会话并跳转登录页；此时不弹签到、也不消耗「今天已弹」标记，
+    // 等用户真正登录成功后进入首页再按「一天一次」正常弹出。
+    if (!getSession()) return
+  }
+  // 确认登录态有效后再标记「今天已弹」，避免在未登录/过期会话下误消耗每日额度。
+  markEntryPopupsShown()
   checkedInToday.value = checkedIn
   // 每天登录时弹一次签到弹窗；已签到时显示「已签到」状态。
   popupQueue.push('signup')
