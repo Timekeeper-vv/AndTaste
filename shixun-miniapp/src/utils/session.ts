@@ -1,5 +1,5 @@
 // 身份归属由请求中的 Bearer Token 决定；role 只用于在登录时阻止后台账号误入小程序。
-export interface MiniUser { username: string; role?: string }
+export interface MiniUser { username: string; role?: string; inviteCode?: string }
 export interface AuthSession { token: string; tokenType: 'Bearer'; expiresIn: number; user: MiniUser }
 
 const KEY = 'smart_pig_auth'
