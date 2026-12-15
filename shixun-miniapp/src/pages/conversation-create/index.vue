@@ -158,6 +158,19 @@
         <button v-if="isModelTaskSucceeded" class="outline-button full-button" @tap="openCommercial">申请打样 / 商品化</button>
       </view>
 
+      <view v-if="allHistoricalVersions.length" class="result-history">
+        <view class="result-history-head"><text>历史版本</text><text>每一版都保留，可切回查看</text></view>
+        <view v-for="item in allHistoricalVersions" :key="`${item.step}-${item.version.id}`" class="history-card">
+          <image v-if="versionThumb(item.version)" class="history-thumb" :src="versionThumb(item.version)" mode="aspectFill" @tap="previewHistory(item.version)" />
+          <view v-else class="history-thumb history-thumb-empty"><text>{{ stepMark(item.step) }}</text></view>
+          <view class="history-copy">
+            <text class="history-step">{{ STEP_LABELS[item.step] }}</text>
+            <text class="history-version">V{{ item.version.versionNumber || '' }}</text>
+          </view>
+          <text class="history-switch" @tap="switchVersion(item.step, item.version)">切回此版本</text>
+        </view>
+      </view>
+
       <view
         class="chat-bottom-spacer"
         :class="{
@@ -1130,6 +1143,32 @@ async function switchVersion(step: string, version: ProjectStepVersion) {
   } catch (error: any) {
     uni.showToast({ title: error?.message || '切换版本失败', icon: 'none' })
   }
+}
+
+// 聊天框留痕：把每个步骤的历史（非当前）版本作为只读记录铺在聊天流里，生成新的不顶掉旧的。
+const HISTORY_STEPS = ['image', 'multiview', 'model'] as const
+const allHistoricalVersions = computed(() => {
+  const result: { step: string; version: ProjectStepVersion }[] = []
+  for (const step of HISTORY_STEPS) {
+    for (const version of stepVersions(step)) {
+      if (!isCurrentVersion(version)) result.push({ step, version })
+    }
+  }
+  return result
+})
+
+async function loadAllVersionThumbnails() {
+  for (const step of HISTORY_STEPS) {
+    await loadVersionThumbnails(step)
+  }
+}
+
+// 步骤树变化（初次加载 / 分叉 / 切回）后自动补全历史版本缩略图。
+watch(stepNodes, () => { void loadAllVersionThumbnails() })
+
+function previewHistory(version: ProjectStepVersion) {
+  const url = versionThumb(version)
+  if (url) uni.previewImage({ urls: [url] })
 }
 
 // 断点续传：三视图重做中，原图生成成功后记录分支状态；三视图失败可只重试三视图，不重跑原图。
@@ -2681,6 +2720,17 @@ onShow(() => {
 .multiview-retry-banner{position:fixed;z-index:39;top:calc(190rpx + env(safe-area-inset-top));right:0;left:0;display:flex;justify-content:space-between;align-items:center;gap:16rpx;box-sizing:border-box;padding:14rpx 20rpx;background:#fff7e6;border-bottom:1rpx solid #f0e0c0}
 .multiview-retry-text{font-size:22rpx;color:#8a6d3b}
 .multiview-retry-btn{flex:0 0 auto;padding:8rpx 20rpx;font-size:22rpx;color:#fff;background:#e6a23c;border-radius:999rpx;font-weight:700}
+.result-history{margin:8rpx 36rpx 24rpx 70rpx}
+.result-history-head{display:flex;flex-direction:column;gap:4rpx;margin:0 0 12rpx}
+.result-history-head text:first-child{font-size:24rpx;font-weight:700;color:#243d33}
+.result-history-head text:last-child{font-size:20rpx;color:#8aa098}
+.history-card{display:flex;align-items:center;gap:16rpx;box-sizing:border-box;padding:14rpx;margin-bottom:12rpx;border:1rpx solid #e6efe9;border-radius:18rpx;background:#fbfdfc}
+.history-thumb{width:88rpx;height:88rpx;border-radius:12rpx;background:#eef3ef;flex:0 0 auto}
+.history-thumb-empty{display:flex;align-items:center;justify-content:center;font-size:28rpx;color:#9fb5ac}
+.history-copy{display:flex;flex-direction:column;gap:4rpx;flex:1;min-width:0}
+.history-step{font-size:22rpx;color:#35bda5}
+.history-version{font-size:24rpx;font-weight:700;color:#243d33}
+.history-switch{flex:0 0 auto;padding:8rpx 20rpx;font-size:22rpx;color:#35bda5;border:1rpx solid #35bda5;border-radius:999rpx}
 .workspace-intro,.ai-disclosure{display:none}
 .message-row{gap:16rpx;margin:29rpx 0}.message-row.user{justify-content:flex-end}
 .message-avatar{display:block;flex:0 0 54rpx;width:54rpx;height:54rpx;border:0;border-radius:16rpx;background:transparent;box-shadow:none}
