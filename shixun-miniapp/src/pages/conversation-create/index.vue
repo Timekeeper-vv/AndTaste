@@ -129,8 +129,8 @@
         <view v-if="replacementImagePending" class="refinement-panel replacement-panel"><view class="refinement-heading"><view><text class="surface-kicker">NEW REFERENCE IMAGE</text><text>补充这次生成要求</text></view><text class="refinement-close" @tap="cancelReplacementImage">×</text></view><text class="replacement-help">新参考图已上传，产品方向保持不变。请补充你希望这次生成重点保留、调整或避免的内容。</text><textarea v-model="replacementPrompt" maxlength="800" auto-height class="text-input refinement-input" placeholder="例如：保留新图主体和配色，转成当前产品的量产外观，背景简洁，不要文字。" /><view class="input-foot"><text>{{ replacementPrompt.length }}/800</text><button class="dark-button" :disabled="!replacementPrompt.trim() || busy" :loading="busy" @tap="generateReplacementImage">根据新参考图生成</button></view></view>
         <view v-else-if="refiningImage" class="refinement-panel"><view class="refinement-heading"><view><text class="surface-kicker">REFINE THIS IMAGE</text><text>告诉我哪里不满意</text></view><text class="refinement-close" @tap="cancelRefinement">×</text></view><textarea v-model="refinementNote" maxlength="500" auto-height class="text-input refinement-input" placeholder="例如：保留主体和构图，把边缘改得更简洁，去掉文字。" /><view class="input-foot"><text>{{ refinementNote.length }}/500</text><button class="dark-button" :disabled="!refinementNote.trim() || busy" :loading="busy" @tap="regenerateWithRefinement">基于当前图重新生成</button></view></view>
         <view v-else class="result-tool-row">
-          <view class="result-tool" @tap="startRefinement"><view class="result-tool-icon">↻</view><text>重新生成</text></view>
-          <view class="result-tool" @tap="goPreviousStep"><view class="result-tool-icon">□</view><text>重新编辑</text></view>
+          <view class="result-tool" @tap="redoStep('image')"><view class="result-tool-icon">↻</view><text>重新生成</text></view>
+          <view class="result-tool" @tap="startRefinement"><view class="result-tool-icon">□</view><text>重新编辑</text></view>
           <view class="result-tool primary" @tap="generateMultiView"><view class="result-tool-icon">▥</view><text>三视图</text></view>
           <view class="result-tool" @tap="generateModelGuarded"><view class="result-tool-icon tool-3d">3D</view><text>3D</text></view>
           <view class="result-tool" @tap="submitCurrentForReview"><view class="result-tool-icon">✓</view><text>提交审核</text></view>
@@ -376,6 +376,7 @@ interface ResultHistoryRecord {
   url: string
   label: string
   createdAt: number
+  data?: any
 }
 const resultHistory = ref<ResultHistoryRecord[]>([])
 
@@ -396,6 +397,7 @@ function loadResultHistory() {
         url: String(item.url || ''),
         label: String(item.label || ''),
         createdAt: Number(item.createdAt || 0),
+        data: item.data,
       }))
   } catch {
     resultHistory.value = []
@@ -406,19 +408,28 @@ function persistResultHistory() {
   try { uni.setStorageSync(resultHistoryStorageKey(), resultHistory.value) } catch {}
 }
 
-function rememberResult(step: string, assetId: number | null | undefined, url: string, label: string) {
+function rememberResult(step: string, assetId: number | null | undefined, url: string, label: string, data?: any) {
   const id = Number(assetId)
   if (!Number.isFinite(id) || id <= 0) return
   const key = `${step}-${id}`
   if (resultHistory.value.some(item => item.key === key)) return
-  resultHistory.value.push({ key, step, assetId: id, url: url || '', label, createdAt: Date.now() })
+  resultHistory.value.push({ key, step, assetId: id, url: url || '', label, createdAt: Date.now(), data })
   persistResultHistory()
 }
 
 // 每次替换/清空前，把当前已生成的原图与三视图先记入留痕，避免旧结果从聊天框消失。
+// 三视图连同生产模拟图、视角切片与作品包状态一起快照，支持「回到三视图效果图」。
 function rememberCurrentOutputs() {
   rememberResult('image', generatedAssetId.value, previewUrl.value, '原图')
-  rememberResult('multiview', simulationAssetId.value, imageUrl(simulationImage.value), '三视图')
+  rememberResult('multiview', simulationAssetId.value, imageUrl(simulationImage.value), '三视图', {
+    simulationAssetId: simulationAssetId.value,
+    simulationImage: simulationImage.value,
+    multiviewImages: multiviewImages.value,
+    multiviewBundleId: multiviewBundleId.value,
+    multiviewBundleNo: multiviewBundleNo.value,
+    multiviewBundleStatus: multiviewBundleStatus.value,
+    multiviewBundleComment: multiviewBundleComment.value,
+  })
 }
 
 // 签名预览地址会过期，重进页面时按 assetId 重新换取可访问地址。
@@ -1229,7 +1240,7 @@ const allHistoricalVersions = computed(() => {
 // 合并服务端版本树（redo 分叉）与本地累积（重新编辑/重新生成）的留痕记录，去重后展示。
 // 服务端版本保留 version 引用，支持「切回此版本」；本地记录只做只读展示。
 const historyCards = computed(() => {
-  const map = new Map<string, { key: string; step: string; assetId: number; url: string; label: string; version?: ProjectStepVersion }>()
+  const map = new Map<string, { key: string; step: string; assetId: number; url: string; label: string; version?: ProjectStepVersion; data?: any }>()
   for (const item of allHistoricalVersions.value) {
     const assetId = Number(item.version.assetId)
     if (assetId > 0) {
@@ -1239,7 +1250,7 @@ const historyCards = computed(() => {
   }
   for (const item of resultHistory.value) {
     if (map.has(item.key)) continue
-    map.set(item.key, { key: item.key, step: item.step, assetId: item.assetId, url: item.url, label: item.label || STEP_LABELS[item.step] || item.step })
+    map.set(item.key, { key: item.key, step: item.step, assetId: item.assetId, url: item.url, label: item.label || STEP_LABELS[item.step] || item.step, data: item.data })
   }
   return Array.from(map.values())
 })
@@ -1254,17 +1265,33 @@ const previousImage = computed(() => {
   return list.length ? list[list.length - 1] : null
 })
 
-async function revertToHistory(item: { key: string; step: string; assetId: number; url: string; label: string; version?: ProjectStepVersion }) {
+async function revertToHistory(item: { key: string; step: string; assetId: number; url: string; label: string; version?: ProjectStepVersion; data?: any }) {
   if (item.version) {
     await switchVersion(item.step, item.version)
     return
   }
-  if (item.step !== 'image' || !item.assetId) return
-  // 本地留痕记录（重新编辑路径）没有服务端版本，直接把该资产切回为当前原图。
-  rememberResult('image', generatedAssetId.value, previewUrl.value, '原图')
-  generatedAssetId.value = item.assetId
-  previewUrl.value = item.url || await freshAssetPreview(item.assetId)
-  uni.showToast({ title: '已回到上一效果图', icon: 'none' })
+  if (item.step === 'image' && item.assetId) {
+    // 本地留痕记录（重新编辑路径）没有服务端版本，直接把该资产切回为当前原图。
+    rememberResult('image', generatedAssetId.value, previewUrl.value, '原图')
+    generatedAssetId.value = item.assetId
+    previewUrl.value = item.url || await freshAssetPreview(item.assetId)
+    uni.showToast({ title: '已回到上一效果图', icon: 'none' })
+    return
+  }
+  if (item.step === 'multiview' && item.data) {
+    // 把当前三视图先记回留痕，再恢复旧三视图快照（生产模拟图 + 视角切片 + 作品包状态）。
+    rememberCurrentOutputs()
+    const d = item.data
+    simulationAssetId.value = Number(d.simulationAssetId) > 0 ? Number(d.simulationAssetId) : null
+    simulationImage.value = d.simulationImage ?? null
+    multiviewImages.value = Array.isArray(d.multiviewImages) ? d.multiviewImages : []
+    multiviewBundleId.value = d.multiviewBundleId ?? null
+    multiviewBundleNo.value = d.multiviewBundleNo ?? ''
+    multiviewBundleStatus.value = d.multiviewBundleStatus ?? ''
+    multiviewBundleComment.value = d.multiviewBundleComment ?? ''
+    await refreshRestoredPreviews()
+    uni.showToast({ title: '已回到三视图效果图', icon: 'none' })
+  }
 }
 
 async function revertToPreviousImage() {
