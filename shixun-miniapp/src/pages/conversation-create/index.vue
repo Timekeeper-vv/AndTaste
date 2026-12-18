@@ -158,16 +158,15 @@
         <button v-if="isModelTaskSucceeded" class="outline-button full-button" @tap="openCommercial">申请打样 / 商品化</button>
       </view>
 
-      <view v-if="allHistoricalVersions.length" class="result-history">
-        <view class="result-history-head"><text>历史版本</text><text>每一版都保留，可切回查看</text></view>
-        <view v-for="item in allHistoricalVersions" :key="`${item.step}-${item.version.id}`" class="history-card">
-          <image v-if="versionThumb(item.version)" class="history-thumb" :src="versionThumb(item.version)" mode="aspectFill" @tap="previewHistory(item.version)" />
-          <view v-else class="history-thumb history-thumb-empty"><text>{{ stepMark(item.step) }}</text></view>
-          <view class="history-copy">
-            <text class="history-step">{{ STEP_LABELS[item.step] }}</text>
-            <text class="history-version">V{{ item.version.versionNumber || '' }}</text>
+      <view v-if="historyCards.length" class="result-history">
+        <view class="result-history-head"><text>历史记录</text><text>每一版都保留在聊天里，可随时查看</text></view>
+        <view v-for="item in historyCards" :key="item.key" class="history-card history-card-full">
+          <view class="history-card-meta">
+            <text class="history-step">{{ item.label }}</text>
+            <text v-if="item.version" class="history-switch" @tap="switchVersion(item.step, item.version)">切回此版本</text>
           </view>
-          <text class="history-switch" @tap="switchVersion(item.step, item.version)">切回此版本</text>
+          <image v-if="item.url" class="history-image" :src="item.url" mode="widthFix" @tap="previewHistoryUrl(item.url)" />
+          <view v-else class="history-image history-image-empty"><text>{{ stepMark(item.step) }}</text><text>预览加载中</text></view>
         </view>
       </view>
 
@@ -366,6 +365,75 @@ const autoGenerationInFlight = ref(false)
 const modelRefreshing = ref(false)
 const campaignContext = ref<CampaignContext | null>(null)
 const campaignAttached = ref(false)
+
+// 聊天框留痕：把每一次生成（原图/三视图/3D）都记成持久化记录，重新编辑/重新生成不顶掉旧结果。
+// 记录按会话保存在本地，重进页面也能还原；服务端版本树（redo 分叉）同时保留全局历史。
+interface ResultHistoryRecord {
+  key: string
+  step: string
+  assetId: number
+  url: string
+  label: string
+  createdAt: number
+}
+const resultHistory = ref<ResultHistoryRecord[]>([])
+
+function resultHistoryStorageKey() {
+  return `conversation_result_history_${sessionId.value || 0}`
+}
+
+function loadResultHistory() {
+  try {
+    const raw = uni.getStorageSync(resultHistoryStorageKey())
+    const list = Array.isArray(raw) ? raw : []
+    resultHistory.value = list
+      .filter((item: any) => Number(item?.assetId) > 0)
+      .map((item: any) => ({
+        key: String(item.key || `${item.step}-${item.assetId}`),
+        step: String(item.step || 'image'),
+        assetId: Number(item.assetId),
+        url: String(item.url || ''),
+        label: String(item.label || ''),
+        createdAt: Number(item.createdAt || 0),
+      }))
+  } catch {
+    resultHistory.value = []
+  }
+}
+
+function persistResultHistory() {
+  try { uni.setStorageSync(resultHistoryStorageKey(), resultHistory.value) } catch {}
+}
+
+function rememberResult(step: string, assetId: number | null | undefined, url: string, label: string) {
+  const id = Number(assetId)
+  if (!Number.isFinite(id) || id <= 0) return
+  const key = `${step}-${id}`
+  if (resultHistory.value.some(item => item.key === key)) return
+  resultHistory.value.push({ key, step, assetId: id, url: url || '', label, createdAt: Date.now() })
+  persistResultHistory()
+}
+
+// 每次替换/清空前，把当前已生成的原图与三视图先记入留痕，避免旧结果从聊天框消失。
+function rememberCurrentOutputs() {
+  rememberResult('image', generatedAssetId.value, previewUrl.value, '原图')
+  rememberResult('multiview', simulationAssetId.value, imageUrl(simulationImage.value), '三视图')
+}
+
+// 签名预览地址会过期，重进页面时按 assetId 重新换取可访问地址。
+async function refreshResultHistoryUrls() {
+  if (!resultHistory.value.length) return
+  const refreshed = await Promise.all(resultHistory.value.map(async item => {
+    try {
+      const url = await freshAssetPreview(item.assetId)
+      return url ? { ...item, url } : item
+    } catch {
+      return item
+    }
+  }))
+  resultHistory.value = refreshed
+  persistResultHistory()
+}
 
 // The professional upload page is opened from the management workspace, so
 // it cannot receive the active conversation refs directly. Keep only the
@@ -1157,6 +1225,28 @@ const allHistoricalVersions = computed(() => {
   return result
 })
 
+// 合并服务端版本树（redo 分叉）与本地累积（重新编辑/重新生成）的留痕记录，去重后展示。
+// 服务端版本保留 version 引用，支持「切回此版本」；本地记录只做只读展示。
+const historyCards = computed(() => {
+  const map = new Map<string, { key: string; step: string; assetId: number; url: string; label: string; version?: ProjectStepVersion }>()
+  for (const item of allHistoricalVersions.value) {
+    const assetId = Number(item.version.assetId)
+    if (assetId > 0) {
+      const key = `${item.step}-${assetId}`
+      map.set(key, { key, step: item.step, assetId, url: versionThumb(item.version), label: STEP_LABELS[item.step] || item.step, version: item.version })
+    }
+  }
+  for (const item of resultHistory.value) {
+    if (map.has(item.key)) continue
+    map.set(item.key, { key: item.key, step: item.step, assetId: item.assetId, url: item.url, label: item.label || STEP_LABELS[item.step] || item.step })
+  }
+  return Array.from(map.values())
+})
+
+function previewHistoryUrl(url: string) {
+  if (url) uni.previewImage({ urls: [url] })
+}
+
 async function loadAllVersionThumbnails() {
   for (const step of HISTORY_STEPS) {
     await loadVersionThumbnails(step)
@@ -1165,11 +1255,6 @@ async function loadAllVersionThumbnails() {
 
 // 步骤树变化（初次加载 / 分叉 / 切回）后自动补全历史版本缩略图。
 watch(stepNodes, () => { void loadAllVersionThumbnails() })
-
-function previewHistory(version: ProjectStepVersion) {
-  const url = versionThumb(version)
-  if (url) uni.previewImage({ urls: [url] })
-}
 
 // 断点续传：三视图重做中，原图生成成功后记录分支状态；三视图失败可只重试三视图，不重跑原图。
 const multiViewRedoBase = ref<{ imageVersionId: number; multiViewVersionId: number | null } | null>(null)
@@ -1288,11 +1373,13 @@ async function redoStep(step: string) {
   try {
     if (step === 'image') {
       await stepTimeline.branch(parentVersionId, 'image', `重新生成${label}`, undefined)
+      rememberCurrentOutputs()
       clearGeneratedOutputForNewDirection()
       await generateProductImage()
     } else if (step === 'multiview') {
       // 修改三视图 = 先重新生成原图，再用新原图生成三视图
       const imageVersion = await stepTimeline.branch(parentVersionId, 'image', `重新生成${STEP_LABELS.image}`, undefined)
+      rememberCurrentOutputs()
       clearGeneratedOutputForNewDirection()
       await generateProductImage()
       if (!generatedAssetId.value) throw new Error('原图重新生成失败，未生成新三视图')
@@ -1620,8 +1707,8 @@ async function generateReplacementImage() {
   replacementImagePending.value = false
   replacementPrompt.value = ''
 
-  // This clears only the active page output. Existing generated works remain
-  // persisted and visible in the works library.
+  // 先把当前已生成的原图/三视图记入留痕，再清空当前输出，旧结果不丢失。
+  rememberCurrentOutputs()
   clearGeneratedOutputForNewDirection()
   phase.value = 'image'
   chatStage.value = 'ready_for_image'
@@ -1653,6 +1740,7 @@ async function completeRefinedProductImage(result: any, generationPrompt: string
   if (!selectedProduct.value || !sourceAssetId) throw new Error('当前产品图已失效，请重新生成')
   const newAssetId = Number(result?.assetId || result?.id)
   if (!Number.isFinite(newAssetId) || newAssetId <= 0) throw new Error('修改后的产品图没有保存成功，请重试')
+  rememberCurrentOutputs()
   generatedAssetId.value = newAssetId
   persistProfessionalSubmissionContext(newAssetId, result?.productNo)
   previewUrl.value = imageUrl(result) || await freshAssetPreview(newAssetId)
@@ -2143,6 +2231,8 @@ onMounted(async () => {
   await loadProductCatalog()
   if (!(await ensureSession())) return
   restoreChatDraft()
+  loadResultHistory()
+  void refreshResultHistoryUrls()
   void loadStepTimeline()
   void loadCreditRules()
   void loadCreditBalance()
@@ -2731,6 +2821,10 @@ onShow(() => {
 .history-step{font-size:22rpx;color:#35bda5}
 .history-version{font-size:24rpx;font-weight:700;color:#243d33}
 .history-switch{flex:0 0 auto;padding:8rpx 20rpx;font-size:22rpx;color:#35bda5;border:1rpx solid #35bda5;border-radius:999rpx}
+.history-card-full{flex-direction:column;align-items:stretch;padding:16rpx}
+.history-card-meta{display:flex;align-items:center;justify-content:space-between;gap:14rpx;margin-bottom:12rpx}
+.history-image{width:100%;border-radius:14rpx;background:#eef3ef}
+.history-image-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:180rpx;font-size:26rpx;color:#9fb5ac;gap:8rpx}
 .workspace-intro,.ai-disclosure{display:none}
 .message-row{gap:16rpx;margin:29rpx 0}.message-row.user{justify-content:flex-end}
 .message-avatar{display:block;flex:0 0 54rpx;width:54rpx;height:54rpx;border:0;border-radius:16rpx;background:transparent;box-shadow:none}
