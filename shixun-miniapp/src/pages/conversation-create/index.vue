@@ -110,6 +110,18 @@
         </view>
       </view>
 
+      <view v-if="historyCards.length" class="result-history">
+        <view class="result-history-head"><text>历史记录</text><text>每一版都保留在聊天里，可随时查看</text></view>
+        <view v-for="item in historyCards" :key="item.key" class="history-card history-card-full">
+          <view class="history-card-meta">
+            <text class="history-step">{{ item.label }}</text>
+            <text class="history-switch" @tap="revertToHistory(item)">{{ item.version ? '切回此版本' : '回到此效果图' }}</text>
+          </view>
+          <image v-if="item.url" class="history-image" :src="item.url" mode="widthFix" @tap="previewHistoryUrl(item.url)" />
+          <view v-else class="history-image history-image-empty"><text>{{ stepMark(item.step) }}</text><text>预览加载中</text></view>
+        </view>
+      </view>
+
       <view v-if="generatedAssetId" id="result-output" class="output-surface">
         <view class="output-header"><view><text class="surface-kicker">生成结果</text><text class="surface-title">已为你创作完成一张产品图</text></view><view class="output-status"><view class="status-check">✓</view><text>已保存</text></view></view>
         <view class="visual-frame"><image v-if="previewUrl" class="result-image" :src="previewUrl" mode="aspectFit" @tap="previewImage" /><view v-else class="result-placeholder"><text>{{ selectedProduct?.mark || '作' }}</text><text>作品已保存到作品库</text></view><view class="visual-badge">AI 生成</view></view>
@@ -123,6 +135,7 @@
           <view class="result-tool" @tap="generateModelGuarded"><view class="result-tool-icon tool-3d">3D</view><text>3D</text></view>
           <view class="result-tool" @tap="submitCurrentForReview"><view class="result-tool-icon">✓</view><text>提交审核</text></view>
         </view>
+        <view v-if="previousImage" class="result-revert" @tap="revertToPreviousImage"><text>‹ 回到上一效果图</text></view>
       </view>
 
       <view v-if="multiviewBundleId || multiviewImages.length" id="multiview-output" class="output-surface">
@@ -156,18 +169,6 @@
         <button v-if="isModelTaskFailed" class="dark-button full-button" :loading="busy" @tap="generateModelGuarded">重新提交 3D 建模</button>
         <button class="dark-button full-button" @tap="goWorks">{{ isModelTaskSucceeded ? '查看已完成的 3D 作品' : '查看我的作品' }}</button>
         <button v-if="isModelTaskSucceeded" class="outline-button full-button" @tap="openCommercial">申请打样 / 商品化</button>
-      </view>
-
-      <view v-if="historyCards.length" class="result-history">
-        <view class="result-history-head"><text>历史记录</text><text>每一版都保留在聊天里，可随时查看</text></view>
-        <view v-for="item in historyCards" :key="item.key" class="history-card history-card-full">
-          <view class="history-card-meta">
-            <text class="history-step">{{ item.label }}</text>
-            <text v-if="item.version" class="history-switch" @tap="switchVersion(item.step, item.version)">切回此版本</text>
-          </view>
-          <image v-if="item.url" class="history-image" :src="item.url" mode="widthFix" @tap="previewHistoryUrl(item.url)" />
-          <view v-else class="history-image history-image-empty"><text>{{ stepMark(item.step) }}</text><text>预览加载中</text></view>
-        </view>
       </view>
 
       <view
@@ -1245,6 +1246,31 @@ const historyCards = computed(() => {
 
 function previewHistoryUrl(url: string) {
   if (url) uni.previewImage({ urls: [url] })
+}
+
+// 最近一张历史原图，用于「回到上一效果图」快捷操作。
+const previousImage = computed(() => {
+  const list = historyCards.value.filter(item => item.step === 'image')
+  return list.length ? list[list.length - 1] : null
+})
+
+async function revertToHistory(item: { key: string; step: string; assetId: number; url: string; label: string; version?: ProjectStepVersion }) {
+  if (item.version) {
+    await switchVersion(item.step, item.version)
+    return
+  }
+  if (item.step !== 'image' || !item.assetId) return
+  // 本地留痕记录（重新编辑路径）没有服务端版本，直接把该资产切回为当前原图。
+  rememberResult('image', generatedAssetId.value, previewUrl.value, '原图')
+  generatedAssetId.value = item.assetId
+  previewUrl.value = item.url || await freshAssetPreview(item.assetId)
+  uni.showToast({ title: '已回到上一效果图', icon: 'none' })
+}
+
+async function revertToPreviousImage() {
+  const prev = previousImage.value
+  if (!prev) return
+  await revertToHistory(prev)
 }
 
 async function loadAllVersionThumbnails() {
@@ -2825,6 +2851,7 @@ onShow(() => {
 .history-card-meta{display:flex;align-items:center;justify-content:space-between;gap:14rpx;margin-bottom:12rpx}
 .history-image{width:100%;border-radius:14rpx;background:#eef3ef}
 .history-image-empty{display:flex;flex-direction:column;align-items:center;justify-content:center;height:180rpx;font-size:26rpx;color:#9fb5ac;gap:8rpx}
+.result-revert{margin-top:14rpx;display:flex;align-items:center;justify-content:center;padding:16rpx;border:1rpx dashed #d5e2dc;border-radius:14rpx;color:#35bda5;font-size:24rpx;font-weight:600}
 .workspace-intro,.ai-disclosure{display:none}
 .message-row{gap:16rpx;margin:29rpx 0}.message-row.user{justify-content:flex-end}
 .message-avatar{display:block;flex:0 0 54rpx;width:54rpx;height:54rpx;border:0;border-radius:16rpx;background:transparent;box-shadow:none}
