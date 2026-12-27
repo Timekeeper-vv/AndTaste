@@ -3,7 +3,7 @@
     <view class="cube">3D</view>
     <text class="title">{{ title }}</text>
     <text class="description">小程序端暂不支持 3D 模型预览，请在电脑浏览器打开以下地址查看和编辑模型。</text>
-    <view class="desktop-url">https://www.zhijiansk.com/</view>
+    <view class="desktop-url">https://api.andtaste.com/</view>
     <button class="open" @tap="copyDesktopUrl">复制电脑端网址</button>
   </view>
 </template>
@@ -13,7 +13,7 @@ import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 
 const title = ref('3D 模型')
-const desktopUrl = 'https://www.zhijiansk.com/'
+const desktopUrl = 'https://api.andtaste.com/'
 
 function safelyDecode(value: unknown) {
   try { return decodeURIComponent(String(value || '')) } catch { return String(value || '') }

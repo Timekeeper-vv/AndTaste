@@ -3,14 +3,14 @@
     <text class="cube">3D</text>
     <text class="title">请使用电脑端查看</text>
     <text class="desc">小程序端暂不支持 3D 模型预览和材质编辑，请在电脑浏览器打开：</text>
-    <text class="url">https://www.zhijiansk.com/</text>
+    <text class="url">https://api.andtaste.com/</text>
     <button class="copy" @tap="copyDesktopUrl">复制电脑端网址</button>
     <button class="back" @tap="back">返回作品页</button>
   </view>
 </template>
 
 <script setup lang="ts">
-const desktopUrl = 'https://www.zhijiansk.com/'
+const desktopUrl = 'https://api.andtaste.com/'
 
 function copyDesktopUrl() {
   uni.setClipboardData({

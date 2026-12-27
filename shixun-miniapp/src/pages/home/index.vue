@@ -146,7 +146,7 @@ let quizPromptRequested = false
 const heroVisualUrl = ref('')
 const showVideoOverlay = ref(false)
 // banner 视频已托管到服务器静态目录，用远程地址避免占用小程序主包体积
-const bannerVideoUrl = 'https://zhijiansk.com/banner-video.mp4'
+const bannerVideoUrl = 'https://api.andtaste.com/banner-video.mp4'
 const inspirationPreviewUrls = ref<Record<string, string>>({})
 const creatorMode = ref<'amateur' | 'professional'>(readCreatorMode())
 const inspirationFallbacks = [

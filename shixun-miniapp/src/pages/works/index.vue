@@ -102,7 +102,7 @@ const submittingBundleId = ref<number | null>(null)
 const downloadingModelId = ref('')
 const activeWorkFilter = ref<'all' | 'review' | 'sample'>('all')
 const signedIn = ref(Boolean(readMiniSession()?.token))
-const DESKTOP_MODEL_URL = 'https://www.zhijiansk.com/'
+const DESKTOP_MODEL_URL = 'https://api.andtaste.com/'
 const threeDimensionalPolicyConfirmed = ref(false)
 
 const bundleAssetIds = computed(() => new Set(multiviewBundles.value.flatMap(bundle => [

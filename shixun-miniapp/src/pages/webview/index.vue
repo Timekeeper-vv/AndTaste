@@ -27,7 +27,7 @@ import { ref } from 'vue'
  * the URL in an env variable lets each deployment use its own registered
  * WeChat business domain without changing the app code.
  */
-const DEFAULT_CONSUMER_WEB_URL = 'https://zhijiansk.com/'
+const DEFAULT_CONSUMER_WEB_URL = 'https://api.andtaste.com/'
 const source = ref('')
 const failed = ref(false)
 const nativeTokenPending = ref(false)
