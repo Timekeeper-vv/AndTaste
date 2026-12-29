@@ -10,6 +10,7 @@ BACKUP_ROOT="${BACKUP_ROOT:-/opt/smart_pig-backups}"
 CANDIDATE_PORT="${CANDIDATE_PORT:-18080}"
 FORCE_REDEPLOY="${FORCE_REDEPLOY:-0}"
 SKIP_DB_INIT="${SKIP_DB_INIT:-0}"
+BACKEND_ONLY="${BACKEND_ONLY:-0}"
 HEALTH_PATH="${HEALTH_PATH:-/actuator/health/readiness}"
 APP_NAME="smart-pig"
 SERVICE_UNIT="/etc/systemd/system/${APP_NAME}.service"
@@ -333,12 +334,19 @@ update_code
 if [ "$SKIP_DB_INIT" = "1" ]; then
   warn "已按参数跳过数据库初始化；本次仅更新应用代码"
 else
-  info "初始化数据库账号和非破坏性迁移准备"
+info "初始化数据库账号和非破坏性迁移准备"
   bash "$ROOT_DIR/scripts/aliyun-start.sh" init-db
 fi
 
 BUILD_STARTED=1
-bash "$ROOT_DIR/scripts/aliyun-start.sh" build
+if [ "$BACKEND_ONLY" = "1" ]; then
+  info "仅构建 Spring Boot 后端（跳过网页端 npm 构建）"
+  cd "$BACKEND_DIR"
+  chmod +x mvnw
+  ./mvnw -Dmaven.test.skip=true clean package
+else
+  bash "$ROOT_DIR/scripts/aliyun-start.sh" build
+fi
 NEW_JAR_PATH="$(find_current_jar)"
 [ -n "$NEW_JAR_PATH" ] || die "新版本构建后找不到 JAR"
 start_candidate
