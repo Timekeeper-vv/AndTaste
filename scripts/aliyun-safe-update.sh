@@ -9,6 +9,7 @@ BRANCH="${BRANCH:-main}"
 BACKUP_ROOT="${BACKUP_ROOT:-/opt/smart_pig-backups}"
 CANDIDATE_PORT="${CANDIDATE_PORT:-18080}"
 FORCE_REDEPLOY="${FORCE_REDEPLOY:-0}"
+SKIP_DB_INIT="${SKIP_DB_INIT:-0}"
 HEALTH_PATH="${HEALTH_PATH:-/actuator/health/readiness}"
 APP_NAME="smart-pig"
 SERVICE_UNIT="/etc/systemd/system/${APP_NAME}.service"
@@ -323,8 +324,12 @@ prepare_backup
 update_code
 [ "$NO_UPDATE" -eq 0 ] || exit 0
 
-info "初始化数据库账号和非破坏性迁移准备"
-bash "$ROOT_DIR/scripts/aliyun-start.sh" init-db
+if [ "$SKIP_DB_INIT" = "1" ]; then
+  warn "已按参数跳过数据库初始化；本次仅更新应用代码"
+else
+  info "初始化数据库账号和非破坏性迁移准备"
+  bash "$ROOT_DIR/scripts/aliyun-start.sh" init-db
+fi
 
 BUILD_STARTED=1
 bash "$ROOT_DIR/scripts/aliyun-start.sh" build
