@@ -359,6 +359,8 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=$user
+Environment=SPRING_PROFILES_ACTIVE=local
+Environment=SPRING_FLYWAY_ENABLED=false
 WorkingDirectory=$BACKEND_DIR
 ExecStart=$java_bin $JAVA_OPTS -jar $JAR_FILE
 Restart=always
