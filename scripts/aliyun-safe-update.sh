@@ -26,6 +26,7 @@ for command in git curl gzip mysqldump mysql tar java timeout; do need "$command
 need systemctl
 
 ROOT_DIR="$(cd "$APP_DIR" && pwd)"
+git_repo(){ (cd "$ROOT_DIR" && git "$@"); }
 ENV_FILE="$ROOT_DIR/.env"
 set -a
 # shellcheck disable=SC1090
@@ -167,12 +168,12 @@ prepare_backup(){
   mkdir -p "$BACKUP_ROOT"
   BACKUP_DIR="$BACKUP_ROOT/$(date +%Y%m%d-%H%M%S)"
   mkdir "$BACKUP_DIR"
-  OLD_HEAD="$(git -C "$ROOT_DIR" rev-parse HEAD)"
+  OLD_HEAD="$(git_repo rev-parse HEAD)"
   OLD_JAR_PATH="$(find_current_jar)"
   [ -n "$OLD_JAR_PATH" ] || die "找不到当前运行 JAR；请先完成一次 production 部署"
   cp -p "$OLD_JAR_PATH" "$BACKUP_DIR/$(basename "$OLD_JAR_PATH")"
   OLD_JAR_BACKUP="$BACKUP_DIR/$(basename "$OLD_JAR_PATH")"
-  git -C "$ROOT_DIR" status --short > "$BACKUP_DIR/git-status-before.txt"
+  git_repo status --short > "$BACKUP_DIR/git-status-before.txt"
   printf '%s\n' "$OLD_HEAD" > "$BACKUP_DIR/git-head-before.txt"
   dump_database
   backup_runtime_data
@@ -181,8 +182,8 @@ prepare_backup(){
 normalize_generated_static_changes(){
   local tracked_dirty path static_dirty=0
   tracked_dirty="$({
-    git -C "$ROOT_DIR" diff --name-only
-    git -C "$ROOT_DIR" diff --cached --name-only
+    git_repo diff --name-only
+    git_repo diff --cached --name-only
   } | sort -u)"
   [ -n "$tracked_dirty" ] || {
     info "未检测到已跟踪代码改动；服务器本地运行文件将原地保留"
@@ -200,9 +201,10 @@ normalize_generated_static_changes(){
     warn "检测到前端构建产物改动；已备份后恢复 Git 静态目录，保留 generated/uploads 和顶层校验 txt 文件"
     find "$STATIC_DIR" -mindepth 1 -maxdepth 1 \
       ! -name generated ! -name uploads ! -name '*.txt' -exec rm -rf -- {} +
-    git -C "$ROOT_DIR" restore --source=HEAD --staged --worktree -- "$STATIC_REL"
+    git_repo checkout HEAD -- "$STATIC_REL"
+    git_repo reset HEAD -- "$STATIC_REL" >/dev/null 2>&1 || true
   fi
-  git -C "$ROOT_DIR" diff --quiet && git -C "$ROOT_DIR" diff --cached --quiet || \
+  git_repo diff --quiet && git_repo diff --cached --quiet || \
     die "已跟踪代码改动未能安全恢复，更新已停止"
   info "未跟踪的服务器运行文件保持原样，不参与 Git 更新"
 }
@@ -210,27 +212,27 @@ normalize_generated_static_changes(){
 update_code(){
   normalize_generated_static_changes
   info "获取 origin/$BRANCH，并仅允许快进更新"
-  git -C "$ROOT_DIR" fetch origin "$BRANCH"
+  git_repo fetch origin "$BRANCH"
   local remote_head
-  remote_head="$(git -C "$ROOT_DIR" rev-parse "origin/$BRANCH")"
-  git -C "$ROOT_DIR" merge-base --is-ancestor "$OLD_HEAD" "$remote_head" || \
+  remote_head="$(git_repo rev-parse "origin/$BRANCH")"
+  git_repo merge-base --is-ancestor "$OLD_HEAD" "$remote_head" || \
     die "远端不是当前版本的快进更新，未修改服务器代码；请人工检查分支"
-  if [ "$(git -C "$ROOT_DIR" branch --show-current)" != "$BRANCH" ]; then
-    if git -C "$ROOT_DIR" show-ref --verify --quiet "refs/heads/$BRANCH"; then
-      git -C "$ROOT_DIR" switch "$BRANCH"
+  if [ "$(git_repo branch --show-current)" != "$BRANCH" ]; then
+    if git_repo show-ref --verify --quiet "refs/heads/$BRANCH"; then
+      git_repo checkout "$BRANCH"
     else
-      git -C "$ROOT_DIR" switch -c "$BRANCH" --track "origin/$BRANCH"
+      git_repo checkout -b "$BRANCH" --track "origin/$BRANCH"
     fi
   fi
-  git -C "$ROOT_DIR" pull --ff-only origin "$BRANCH"
-  if [ "$(git -C "$ROOT_DIR" rev-parse HEAD)" = "$OLD_HEAD" ]; then
+  git_repo pull --ff-only origin "$BRANCH"
+  if [ "$(git_repo rev-parse HEAD)" = "$OLD_HEAD" ]; then
     NO_UPDATE=1
     printf '%s\n' "$OLD_HEAD" > "$BACKUP_DIR/git-head-after.txt"
     info "origin/$BRANCH 没有新提交，不重启线上服务"
     return
   fi
-  printf '%s\n' "$(git -C "$ROOT_DIR" rev-parse HEAD)" > "$BACKUP_DIR/git-head-after.txt"
-  ok "代码已快进更新：$OLD_HEAD -> $(git -C "$ROOT_DIR" rev-parse --short HEAD)"
+  printf '%s\n' "$(git_repo rev-parse HEAD)" > "$BACKUP_DIR/git-head-after.txt"
+  ok "代码已快进更新：$OLD_HEAD -> $(git_repo rev-parse --short HEAD)"
 }
 
 start_candidate(){
