@@ -347,6 +347,9 @@ logs(){ touch "$APP_LOG"; tail -f "$APP_LOG"; }
 
 install_service(){
   find_jar; write_config
+  local java_bin="${JAVA_BIN:-${JAVA_HOME:+$JAVA_HOME/bin/java}}"
+  java_bin="${java_bin:-/usr/bin/java}"
+  [ -x "$java_bin" ] || { echo "找不到 Java 可执行文件：$java_bin" >&2; exit 1; }
   local user="${SERVICE_USER:-$(id -un)}" service="/etc/systemd/system/$APP_NAME.service"
   local content="[Unit]
 Description=Smart Pig Commercial Production Platform
@@ -357,7 +360,7 @@ Wants=network-online.target
 Type=simple
 User=$user
 WorkingDirectory=$BACKEND_DIR
-ExecStart=/usr/bin/java $JAVA_OPTS -jar $JAR_FILE
+ExecStart=$java_bin $JAVA_OPTS -jar $JAR_FILE
 Restart=always
 RestartSec=5
 SuccessExitStatus=143
