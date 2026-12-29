@@ -111,6 +111,8 @@ export interface DesignReviewAgent {
   comments?: string
   suggestions?: string[] | string
   suggestionsJson?: string
+  /** 该视角未取到模型结果，使用了基础专家意见。 */
+  degraded?: boolean
 }
 
 export interface DesignReviewReport {
@@ -126,6 +128,8 @@ export interface DesignReviewReport {
   agents?: DesignReviewAgent[]
   matrix?: Record<string, unknown>
   roadmap?: unknown
+  /** 任一视角降级时为 true，前端据此提示报告并非全部来自实时模型评审。 */
+  degraded?: boolean
 }
 
 /**
@@ -134,7 +138,7 @@ export interface DesignReviewReport {
  */
 export const createDesignReview = (body: { assetId: number | string; context?: string }) => request<DesignReviewReport>(
   '/api/creative/ai/reviews',
-  { method: 'POST', data: body, header: { 'content-type': 'application/json' } },
+  { method: 'POST', data: body, timeout: 120000, header: { 'content-type': 'application/json' } },
 )
 
 /** 仅查询当前登录用户自己的 AI 创作评审记录。 */

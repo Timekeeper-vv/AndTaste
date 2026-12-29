@@ -45,19 +45,19 @@
 
         <view v-for="bundle in filteredBundles" :key="`bundle-${bundle.id}`" class="multiview-bundle-card">
           <view class="bundle-card-head"><view><text class="product-no">产品号：{{ bundle.productNo || '未关联产品号' }}</text><text>生产模拟图作品包 · {{ bundle.bundleNo || `#${bundle.id}` }}</text></view><text class="status" :class="String(bundle.status || 'draft')">{{ statusText(bundle.status || 'draft') }}</text></view>
-          <view v-if="bundleSimulationSrc(bundle)" class="bundle-simulation-preview" @tap="previewBundleSimulation(bundle)"><image :src="bundleSimulationSrc(bundle)" mode="aspectFit" /><text>完整生产模拟图</text></view>
+          <view v-if="bundleSimulationSrc(bundle)" class="bundle-simulation-preview" @tap="previewBundleImage(bundle)"><image :src="bundleSimulationSrc(bundle)" mode="aspectFit" /><text>完整生产模拟图</text></view>
           <view v-else-if="bundle.simulationAssetId" class="bundle-simulation-placeholder"><text>完整生产模拟图已保存</text><text>预览加载中</text></view>
           <view class="bundle-view-heading"><text>视角切片</text><text>用于建模与审核</text></view>
-          <view class="bundle-image-grid"><view v-for="image in bundle.images" :key="image.assetId"><image v-if="bundlePreviewSrc(image)" :src="bundlePreviewSrc(image)" mode="aspectFit" /><view v-else class="bundle-image-placeholder">{{ image.label }}</view><text>{{ image.label }}切片</text></view></view>
-          <view class="bundle-card-body"><text class="bundle-title">{{ bundle.productName || '生产模拟图文创作品' }}</text><text class="meta">{{ bundle.material || '材质待定' }} · {{ bundle.productSize || '尺寸待定' }} · {{ bundle.viewCount || 3 }} 张视角切片</text><text v-if="bundle.status === 'rejected' && bundle.reviewComment" class="bundle-reject-reason">未通过原因：{{ bundle.reviewComment }}</text><view class="actions"><button v-if="['draft','rejected'].includes(String(bundle.status || 'draft'))" size="mini" :loading="submittingBundleId === bundle.id" @tap="submitBundleReview(bundle)">{{ bundle.status === 'rejected' ? '重新提交生产模拟图审核' : '提交生产模拟图审核' }}</button><button v-if="bundle.status === 'approved'" size="mini" class="production" @tap="applyBundleProduction(bundle)">申请打样</button><button v-if="sampleLifecycleRoute(bundle, 'bundle')" size="mini" class="sample-progress" @tap="openSampleLifecycle(bundle, 'bundle')">样品进度</button><button size="mini" @tap="copyBundle(bundle)">复制作品包编号</button></view></view>
+          <view class="bundle-image-grid"><view v-for="image in bundle.images" :key="image.assetId" @tap="previewBundleImage(bundle, image)"><image v-if="bundlePreviewSrc(image)" :src="bundlePreviewSrc(image)" mode="aspectFit" /><view v-else class="bundle-image-placeholder">{{ image.label }}</view><text>{{ image.label }}切片</text></view></view>
+          <view class="bundle-card-body"><text class="bundle-title">{{ bundle.productName || '生产模拟图文创作品' }}</text><text class="meta">{{ bundle.material || '材质待定' }} · {{ bundle.productSize || '尺寸待定' }} · {{ bundle.viewCount || 3 }} 张视角切片</text><text v-if="bundle.status === 'rejected' && bundle.reviewComment" class="bundle-reject-reason">未通过原因：{{ bundle.reviewComment }}</text><view class="actions"><button size="mini" @tap="continueDesign(bundle)">继续设计</button><button size="mini" class="export" @tap="exportBundle(bundle)">导出模型</button><button size="mini" class="design-review" @tap="openBundleReview(bundle)">AI 深度评审</button><button v-if="['draft','rejected'].includes(String(bundle.status || 'draft'))" size="mini" :loading="submittingBundleId === bundle.id" @tap="submitBundleReview(bundle)">{{ bundle.status === 'rejected' ? '重新提交生产模拟图审核' : '提交生产模拟图审核' }}</button><button v-if="bundle.status === 'approved'" size="mini" class="production" @tap="applyBundleProduction(bundle)">申请打样</button><button v-if="sampleLifecycleRoute(bundle, 'bundle')" size="mini" class="sample-progress" @tap="openSampleLifecycle(bundle, 'bundle')">样品进度</button><button size="mini" @tap="copyBundle(bundle)">复制作品包编号</button></view></view>
         </view>
 
         <view v-for="item in filteredAssets" :key="item.id" class="asset">
           <view class="asset-main">
-            <view class="asset-media"><image v-if="previewSrc(item)" :src="previewSrc(item)" mode="aspectFill" class="cover" @error="handlePreviewError(item)" /><view v-else class="model">{{ item.assetType === 'model' ? '3D' : 'AI' }}</view><text v-if="isAiGenerated(item)" class="ai-output-badge">AI生成</text></view>
+            <view class="asset-media" @tap="openImage(previewSrc(item))"><image v-if="previewSrc(item)" :src="previewSrc(item)" mode="aspectFill" class="cover" @error="handlePreviewError(item)" /><view v-else class="model">{{ item.assetType === 'model' ? '3D' : 'AI' }}</view><text v-if="isAiGenerated(item)" class="ai-output-badge">AI生成</text></view>
             <view class="body"><view class="row"><text class="name">{{ item.title || '未命名作品' }}</text><text class="status" :class="assetDisplayStatus(item)">{{ statusText(assetDisplayStatus(item)) }}</text></view><text class="meta">{{ item.assetType === 'model' ? '3D 模型' : 'AI 图片' }} · {{ item.format?.toUpperCase() || '文件' }}</text><view v-if="materialFor(item)" class="material-summary"><text>本次工艺</text><text>{{ materialFor(item)?.name }}</text><text>{{ materialFor(item)?.hint }}</text></view><text class="product-no asset-product-no">产品号：{{ item.productNo || '未关联产品号' }}</text><text v-if="source(item)" class="source">审批出处：{{ source(item) }}</text></view>
           </view>
-          <view class="actions"><button v-if="item.assetType === 'model' && !isGenerating(assetDisplayStatus(item))" size="mini" @tap="preview(item)">查看 3D</button><button v-if="item.assetType === 'model' && !isGenerating(assetDisplayStatus(item))" size="mini" class="material" @tap="openMaterialLab(item)">换材质</button><button v-if="item.assetType === 'model' && !isGenerating(assetDisplayStatus(item))" size="mini" class="export" :loading="downloadingModelId === String(item.id)" @tap="chooseModelExport(item)">导出模型</button><button v-if="canRunDesignReview(item)" size="mini" class="design-review" @tap="openDesignReview(item)">AI 深度评审</button><button v-if="canSubmitReview(item)" size="mini" :loading="submittingId === item.id" @tap="submitReview(item)">提交审核</button><text v-else-if="item.assetType === 'image'" class="review-gate-tip">完成三视图或 3D 原型后可提交审核</text><button v-if="canApplyProduction(item)" size="mini" class="production" @tap="applyProduction(item)">申请打样</button><button v-if="sampleLifecycleRoute(item, 'asset')" size="mini" class="sample-progress" @tap="openSampleLifecycle(item, 'asset')">样品进度</button><button size="mini" @tap="copy(item)">复制编号</button></view>
+          <view class="actions"><button size="mini" @tap="continueDesign(item)">继续设计</button><button v-if="item.assetType === 'model' && !isGenerating(assetDisplayStatus(item))" size="mini" @tap="preview(item)">查看 3D</button><button v-if="item.assetType === 'model' && !isGenerating(assetDisplayStatus(item))" size="mini" class="material" @tap="openMaterialLab(item)">换材质</button><button v-if="item.assetType === 'model' && !isGenerating(assetDisplayStatus(item))" size="mini" class="export" :loading="downloadingModelId === String(item.id)" @tap="chooseModelExport(item)">导出模型</button><button v-if="canRunDesignReview(item)" size="mini" class="design-review" @tap="openDesignReview(item)">AI 深度评审</button><button v-if="canSubmitReview(item)" size="mini" :loading="submittingId === item.id" @tap="submitReview(item)">提交审核</button><text v-else-if="item.assetType === 'image'" class="review-gate-tip">完成三视图或 3D 原型后可提交审核</text><button v-if="canApplyProduction(item)" size="mini" class="production" @tap="applyProduction(item)">申请打样</button><button v-if="sampleLifecycleRoute(item, 'asset')" size="mini" class="sample-progress" @tap="openSampleLifecycle(item, 'asset')">样品进度</button><button size="mini" @tap="copy(item)">复制编号</button></view>
         </view>
       </view>
     </template>
@@ -448,6 +448,38 @@ async function downloadModel(asset: any, format: ModelExportFormat) {
   }
 }
 
+function continueDesign(item: any) {
+  const sessionId = item?.sessionId
+  if (sessionId) {
+    uni.navigateTo({ url: `/pages/conversation-create/index?sessionId=${encodeURIComponent(String(sessionId))}` })
+    return
+  }
+  uni.showToast({ title: '这件旧作品没有保存历史对话，将打开创作页', icon: 'none' })
+  uni.navigateTo({ url: '/pages/conversation-create/index?new=1' })
+}
+
+function openBundleReview(bundle: any) {
+  const assetId = bundle?.simulationAssetId || bundle?.images?.[0]?.assetId
+  if (assetId) openDesignReview({ id: assetId, title: bundle.productName || '生产模拟图作品' })
+  else uni.showToast({ title: '作品包暂无可评审图片', icon: 'none' })
+}
+
+function exportBundle(bundle: any) {
+  const urls = [bundleSimulationSrc(bundle), ...(bundle.images || []).map(bundlePreviewSrc)].filter(Boolean)
+  const modelId = bundle?.modelAssetId || bundle?.modelId || bundle?.assetId
+  if (!urls.length && !modelId) { uni.showToast({ title: '作品内容还在加载，请稍候', icon: 'none' }); return }
+  uni.showActionSheet({ itemList: ['产品大图', '三视图', '3D模型'], success: ({ tapIndex }) => {
+    if (tapIndex === 2) {
+      if (modelId) chooseModelExport({ id: modelId })
+      else uni.showToast({ title: '该作品包暂未关联3D模型', icon: 'none' })
+      return
+    }
+    const selected = tapIndex === 0 ? urls[0] : urls[1]
+    if (selected) openImage(selected, urls)
+    else uni.showToast({ title: '暂无对应图片', icon: 'none' })
+  } })
+}
+
 function copy(asset: any) {
   uni.setClipboardData({ data: String(asset.assetNo || asset.id) })
 }
@@ -500,13 +532,22 @@ function copyBundle(bundle: any) {
   uni.setClipboardData({ data: String(bundle?.bundleNo || bundle?.id || '') })
 }
 
-function previewBundleSimulation(bundle: any) {
-  const current = bundleSimulationSrc(bundle)
+function previewBundleImage(bundle: any, image?: any) {
+  const simulation = bundleSimulationSrc(bundle)
+  const slices = (bundle.images || []).map(bundlePreviewSrc)
+  openImage(image ? bundlePreviewSrc(image) : simulation, [simulation, ...slices].filter(Boolean))
+}
+
+function openImage(current: string, urls: string[] = [current]) {
   if (!current) {
-    uni.showToast({ title: '生产模拟图还在加载，请稍候', icon: 'none' })
+    uni.showToast({ title: '暂无可预览图片', icon: 'none' })
     return
   }
-  uni.previewImage({ current, urls: [current] })
+  uni.previewImage({
+    current,
+    urls,
+    fail: () => uni.showToast({ title: '图片打开失败，请刷新后重试', icon: 'none' }),
+  })
 }
 
 function sampleLifecycleRequest(item: any, kind: 'asset' | 'bundle') {

@@ -66,6 +66,10 @@ import java.time.LocalDateTime;
 import java.time.Duration;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -76,6 +80,18 @@ public class CreativeAiController {
     private static final Logger log = LoggerFactory.getLogger(CreativeAiController.class);
 
     private static final String GENERATED_IMAGE_TITLE = "之间智造效果图";
+
+    /**
+     * Four reviewers run in parallel.  Stream.parallel() only uses as many
+     * threads as the JVM reports cores, so a 2 vCPU production node executed
+     * two full model round-trips per batch and the mobile request timed out.
+     * A dedicated pool guarantees all four calls are in flight at once.
+     */
+    private static final ExecutorService REVIEW_EXECUTOR = Executors.newFixedThreadPool(4, runnable -> {
+        Thread thread = new Thread(runnable, "ai-design-review");
+        thread.setDaemon(true);
+        return thread;
+    });
 
     /**
      * Curated priority calls shown before login. They are platform briefs for
@@ -671,6 +687,26 @@ public class CreativeAiController {
             row.put("signedFileUrl", content);
             row.put("previewUrl", preview);
             row.put("fileUrl", content);
+        }
+    }
+
+    /** Attach the originating conversation so the work library can resume its exact checkpoint. */
+    private void addConversationSessionId(Map<String, Object> row, Long assetId, Long userId) {
+        if (row == null || assetId == null || userId == null) return;
+        try {
+            List<Long> linked = jdbc.query(
+                    "SELECT s.id FROM creative_conversation_session s JOIN digital_asset a ON a.project_id=s.project_id WHERE a.id=? AND s.user_id=? ORDER BY s.updated_at DESC LIMIT 1",
+                    (rs, rowNum) -> rs.getLong(1), assetId, userId);
+            Long sessionId = linked.isEmpty() ? null : linked.get(0);
+            if (sessionId == null) {
+                List<Long> historical = jdbc.query(
+                        "SELECT session_id FROM creative_conversation_event WHERE user_id=? AND (payload_json LIKE ? OR payload_json LIKE ?) ORDER BY id DESC LIMIT 1",
+                        (rs, rowNum) -> rs.getLong(1), userId, "%\"generatedAssetId\":" + assetId + "%", "%\"assetId\":" + assetId + "%");
+                sessionId = historical.isEmpty() ? null : historical.get(0);
+            }
+            if (sessionId != null) row.put("sessionId", sessionId);
+        } catch (DataAccessException ignored) {
+            // Older rows or rolling migrations may not have project links yet.
         }
     }
 
@@ -3409,6 +3445,7 @@ public class CreativeAiController {
                         : jdbc.queryForList("SELECT "+legacyCols+" FROM digital_asset WHERE "+ownerFilter+" ORDER BY id DESC LIMIT ?", userId, limit);
             }
             addSignedAssetUrls(rows);
+            rows.forEach(row -> addConversationSessionId(row, numberAsLong(row.get("id")), userId));
             return rows;
         }
         List<Map<String,Object>> rows;
@@ -3422,6 +3459,7 @@ public class CreativeAiController {
                     : jdbc.queryForList("SELECT "+legacyCols+" FROM digital_asset ORDER BY id DESC LIMIT ?", limit);
         }
         addSignedAssetUrls(rows);
+        rows.forEach(row -> addConversationSessionId(row, numberAsLong(row.get("id")), numberAsLong(row.get("createdBy"))));
         return rows;
     }
 
@@ -4066,6 +4104,10 @@ public class CreativeAiController {
         row.put("images", items);
         row.put("viewCount", items.size());
         Long simulationAssetId = numberAsLong(row.get("simulationAssetId"));
+        addConversationSessionId(row, simulationAssetId, numberAsLong(row.get("userId")));
+        if (!row.containsKey("sessionId")) {
+            addConversationSessionId(row, numberAsLong(row.get("inputAssetId")), numberAsLong(row.get("userId")));
+        }
         if (simulationAssetId != null) {
             Map<String,Object> simulation = new LinkedHashMap<>();
             simulation.put("assetId", simulationAssetId);
@@ -5039,24 +5081,51 @@ public class CreativeAiController {
                 Map.of("key", "cost_controller", "name", "成本控制专家", "focus", "打样难度、印刷/制造成本、SKU适配性、量产风险和库存压力"),
                 Map.of("key", "target_consumer", "name", "目标消费者", "focus", "第一眼吸引力、情绪价值、购买理由、送礼/自用场景和价格接受度")
         );
-        List<Map<String, Object>> results = new ArrayList<>();
-        int total = 0;
+        // Four independent reviewers used to run serially. On a mobile request
+        // that made the endpoint exceed the miniapp's request timeout even
+        // though each individual model call was healthy.
+        List<Future<Map<String, Object>>> futures = new ArrayList<>();
         for (Map<String, String> agent : agents) {
-            Map<String, Object> one = reviewByAgent(agent, asset, req.context);
+            futures.add(REVIEW_EXECUTOR.submit(() -> {
+                Map<String, Object> one = reviewByAgent(agent, asset, req.context);
+                Map<String, Object> result = new LinkedHashMap<>();
+                result.put("agent", agent);
+                result.put("review", one);
+                return result;
+            }));
+        }
+        int total = 0;
+        boolean degraded = false;
+        List<Map<String, Object>> reportAgents = new ArrayList<>();
+        for (int index = 0; index < agents.size(); index++) {
+            Map<String, String> agent = agents.get(index);
+            Map<String, Object> one;
+            try {
+                // One slow reviewer must not hold the whole report hostage; the
+                // remaining perspectives still produce a usable result.
+                one = (Map<String, Object>) futures.get(index).get(55, TimeUnit.SECONDS).get("review");
+            } catch (Exception timeoutOrFailure) {
+                futures.get(index).cancel(true);
+                one = fallbackReview(agent, asset, "AI 评审响应超时，已使用基础专家意见");
+            }
+            boolean agentDegraded = Boolean.TRUE.equals(one.get("degraded"));
+            degraded = degraded || agentDegraded;
             total += ((Number) one.get("score")).intValue();
             insertAgentReview(reviewId, agent, one);
-            results.add(new LinkedHashMap<>(Map.of(
-                    "agentKey", agent.get("key"),
-                    "agentName", agent.get("name"),
-                    "score", one.get("score"),
-                    "verdict", one.get("verdict"),
-                    "comments", one.get("comments"),
-                    "suggestions", one.get("suggestions")
-            )));
+            Map<String, Object> reportAgent = new LinkedHashMap<>();
+            reportAgent.put("agentKey", agent.get("key"));
+            reportAgent.put("agentName", agent.get("name"));
+            reportAgent.put("score", one.get("score"));
+            reportAgent.put("verdict", one.get("verdict"));
+            reportAgent.put("comments", one.get("comments"));
+            reportAgent.put("suggestions", one.get("suggestions"));
+            reportAgent.put("degraded", agentDegraded);
+            reportAgents.add(reportAgent);
         }
-        BigDecimal avg = BigDecimal.valueOf(total).divide(BigDecimal.valueOf(results.size()), 2, java.math.RoundingMode.HALF_UP);
+        BigDecimal avg = BigDecimal.valueOf(total).divide(BigDecimal.valueOf(reportAgents.size()), 2, java.math.RoundingMode.HALF_UP);
         String recommendation = avg.intValue() >= 85 ? "go" : avg.intValue() >= 70 ? "adjust" : "reject";
-        String summary = buildReviewSummary(avg, recommendation, results);
+        String summary = buildReviewSummary(avg, recommendation, reportAgents);
+        if (degraded) summary = summary + "（部分视角的模型调用未成功，本次结论为基础专家意见，可稍后重新生成。）";
         jdbc.update("UPDATE design_review SET overall_score=?, summary=?, recommendation=? WHERE id=?", avg, summary, recommendation, reviewId);
         // Do not persist the private database media path in the report JSON.
         // Reports are later returned verbatim by /reviews, so retaining
@@ -5066,8 +5135,23 @@ public class CreativeAiController {
         reportAsset.remove("fileUrl");
         reportAsset.remove("previewUrl");
         reportAsset.remove("metadataJson");
-        Map<String,Object> fullReport = new LinkedHashMap<>(Map.of("reviewId", reviewId, "reviewNo", reviewNo, "asset", reportAsset, "overallScore", avg, "recommendation", recommendation, "summary", summary, "agents", results, "matrix", buildReviewMatrix(results), "roadmap", buildUpgradeRoadmap(avg, recommendation, results)));
-        jdbc.update("INSERT INTO design_review_report (review_id, report_json) VALUES (?, CAST(? AS JSON)) ON DUPLICATE KEY UPDATE report_json=VALUES(report_json)", reviewId, mapper.writeValueAsString(fullReport));
+        Map<String,Object> fullReport = new LinkedHashMap<>();
+        fullReport.put("reviewId", reviewId);
+        fullReport.put("reviewNo", reviewNo);
+        fullReport.put("asset", reportAsset);
+        fullReport.put("overallScore", avg);
+        fullReport.put("recommendation", recommendation);
+        fullReport.put("summary", summary);
+        fullReport.put("agents", reportAgents);
+        fullReport.put("matrix", buildReviewMatrix(reportAgents));
+        fullReport.put("roadmap", buildUpgradeRoadmap(avg, recommendation, reportAgents));
+        fullReport.put("degraded", degraded);
+        fullReport.put("createdAt", LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss")));
+        // A JSON column parses a valid JSON string on insert.  Avoid
+        // CAST(? AS JSON): older MySQL branches used by some deployments reject
+        // that syntax and the whole report write failed with HTTP 500.
+        jdbc.update("INSERT INTO design_review_report (review_id, report_json) VALUES (?, ?) ON DUPLICATE KEY UPDATE report_json=VALUES(report_json)", reviewId, mapper.writeValueAsString(fullReport));
+
         // The just-created response can still show a preview, but only via a
         // short-lived token bound to this asset.  The persisted report above
         // intentionally remains free of expiring URLs.
@@ -5893,16 +5977,91 @@ public class CreativeAiController {
         String instruction = "你是“之间味道”文创设计售卖平台AI评审团成员：" + agent.get("name") + "。你的评审重点：" + agent.get("focus") + "。请评审一个图片类文创产品方案，可结合用户提供的爆款/竞品信息做对标。必须只返回JSON，不要markdown。格式：{\"score\":0-100整数,\"verdict\":\"一句话结论\",\"comments\":\"具体评语\",\"suggestions\":[\"建议1\",\"建议2\",\"建议3\"],\"subScores\":{\"设计表现\":0-100,\"市场潜力\":0-100,\"成本生产\":0-100,\"消费转化\":0-100,\"爆款对标\":0-100},\"risks\":[{\"level\":\"高/中/低\",\"name\":\"风险名\",\"advice\":\"处理建议\"}],\"opportunities\":[\"机会1\",\"机会2\"],\"nextActions\":[\"下一步1\",\"下一步2\"],\"benchmark\":\"与爆款/竞品相比的差距和可借鉴点\"}";
         // The model receives text-only review context.  Never forward the
         // private /generated or /uploads path to a third-party provider.
-        String user = "设计资产标题：" + asset.get("title") + "\n资产ID：" + asset.get("id") + "\n资产类型：" + asset.get("assetType") + "\n标签：" + asset.get("tags") + "\n生成/设计Prompt：" + asset.get("prompt") + "\n补充业务背景：" + (context == null ? "用于图片IP文创产品开发，可衍生明信片、装饰画、手机壳、帆布袋等SKU。" : context);
+        StringBuilder user = new StringBuilder();
+        user.append("设计资产标题：").append(str(asset.get("title"))).append('\n')
+                .append("资产编号：").append(str(asset.get("assetNo"))).append('\n')
+                .append("资产ID：").append(asset.get("id")).append('\n')
+                .append("资产类型：").append(str(asset.get("assetType"))).append('\n')
+                .append("标签：").append(str(asset.get("tags"))).append('\n')
+                .append("生成/设计Prompt：").append(str(asset.get("prompt")));
+        // Product identity makes the four perspectives concrete (material,
+        // size and target SKU change both margin and consumer appeal).
+        String profile = reviewAssetProfile(asset.get("metadataJson"));
+        if (!profile.isEmpty()) user.append("\n作品档案：").append(profile);
+        user.append("\n补充业务背景：").append(context == null
+                ? "用于图片IP文创产品开发，可衍生明信片、装饰画、手机壳、帆布袋等SKU。"
+                : context);
         try {
-            String content = callChat(instruction, user);
+            String content = callChat(instruction, user.toString());
             return parseAgentJson(content);
         } catch (Exception e) {
-            return fallbackReview(agent, asset, e.getMessage());
+            log.warn("AI 评审调用失败，使用基础专家意见：agent={}, reason={}", agent.get("key"), safeMessage(e));
+            return fallbackReview(agent, asset, safeMessage(e));
+        }
+    }
+
+    /**
+     * Builds a short, non-sensitive work profile from metadata_json. Only a
+     * whitelist of product fields is forwarded: the metadata blob can also
+     * contain private storage paths that must never leave the platform.
+     */
+    private String reviewAssetProfile(Object metadataJson) {
+        if (metadataJson == null || blank(String.valueOf(metadataJson))) return "";
+        try {
+            JsonNode node = mapper.readTree(String.valueOf(metadataJson));
+            if (!node.isObject()) return "";
+            Map<String, String> fields = new LinkedHashMap<>();
+            fields.put("productName", "产品");
+            fields.put("productType", "品类");
+            fields.put("productCategory", "品类方向");
+            fields.put("material", "材质");
+            fields.put("productSize", "尺寸");
+            fields.put("style", "风格");
+            fields.put("purpose", "用途");
+            fields.put("museum", "文化背景");
+            List<String> parts = new ArrayList<>();
+            for (Map.Entry<String, String> field : fields.entrySet()) {
+                JsonNode value = node.get(field.getKey());
+                if (value == null || value.isNull()) continue;
+                String text = (value.isObject() || value.isArray() ? value.toString() : value.asText("")).trim();
+                if (text.isEmpty()) continue;
+                parts.add(field.getValue() + "：" + text.substring(0, Math.min(text.length(), 60)));
+            }
+            return String.join("；", parts);
+        } catch (Exception ignored) {
+            return "";
         }
     }
 
     private String callChat(String system, String user) throws Exception {
+        Exception lastFailure = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            try {
+                return callChatOnce(system, user);
+            } catch (Exception failure) {
+                lastFailure = failure;
+                if (!isRetriableChatFailure(failure) || attempt == 1) break;
+                try {
+                    Thread.sleep(900L * (attempt + 1));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    break;
+                }
+            }
+        }
+        throw lastFailure == null ? new IllegalStateException("AI 评审调用失败") : lastFailure;
+    }
+
+    /** Rate limits and provider hiccups are worth retrying; a bad key is not. */
+    private boolean isRetriableChatFailure(Exception failure) {
+        String message = safeMessage(failure).toLowerCase(Locale.ROOT);
+        if (failure instanceof HttpTimeoutException) return true;
+        if (message.contains("http 429") || message.contains("http 500") || message.contains("http 502")
+                || message.contains("http 503") || message.contains("http 504")) return true;
+        return message.contains("timed out") || message.contains("timeout") || message.contains("connection reset");
+    }
+
+    private String callChatOnce(String system, String user) throws Exception {
         if (siliconflowApiKey == null || siliconflowApiKey.trim().isEmpty()) throw new IllegalStateException("未配置siliconflow.api.key");
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("model", chatModel);
@@ -5914,12 +6073,15 @@ public class CreativeAiController {
                 .uri(URI.create("https://api.siliconflow.cn/v1/chat/completions"))
                 .header("Authorization", "Bearer " + siliconflowApiKey.trim())
                 .header("Content-Type", "application/json")
+                .timeout(Duration.ofSeconds(30))
                 .POST(HttpRequest.BodyPublishers.ofString(mapper.writeValueAsString(payload)))
                 .build();
         HttpResponse<String> response = http.send(request, HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() < 200 || response.statusCode() >= 300) throw new IllegalStateException("SiliconFlow Chat HTTP " + response.statusCode() + ": " + response.body());
         JsonNode root = mapper.readTree(response.body());
-        return root.path("choices").path(0).path("message").path("content").asText();
+        String content = root.path("choices").path(0).path("message").path("content").asText();
+        if (blank(content)) throw new IllegalStateException("SiliconFlow 返回了空内容");
+        return content;
     }
 
     private Map<String, Object> parseAgentJson(String content) throws Exception {
@@ -5944,17 +6106,20 @@ public class CreativeAiController {
     }
 
     private Map<String, Object> fallbackReview(Map<String, String> agent, Map<String, Object> asset, String err) {
-        return new LinkedHashMap<>(Map.of(
-                "score", 72,
-                "verdict", "已完成基础评审，建议人工复核",
-                "comments", agent.get("name") + "认为该方案可进入初步讨论；AI评审调用异常：" + err,
-                "suggestions", List.of("明确目标SKU与使用场景", "补充视觉主次层级", "进行小样打样与用户反馈"),
-                "subScores", Map.of("设计表现",72,"市场潜力",70,"成本生产",74,"消费转化",72,"爆款对标",68),
-                "risks", List.of(Map.of("level","中","name","信息不足","advice","补充目标渠道、竞品价格、预计销量和工艺参数后复评")),
-                "opportunities", List.of("可先做小批量打样验证", "可围绕地域文化故事强化传播点"),
-                "nextActions", List.of("完善竞品/爆款参考", "进入BOM与成本测算", "生成改版视觉方案"),
-                "benchmark", "暂未获得完整爆款对标数据，建议补充竞品链接、价格、销量、卖点。"
-        ));
+        // `err` is logged by the caller only. Provider messages can contain
+        // account, quota or endpoint details that must not reach the report.
+        Map<String, Object> fallback = new LinkedHashMap<>();
+        fallback.put("score", 72);
+        fallback.put("verdict", "已完成基础评审，建议人工复核");
+        fallback.put("comments", agent.get("name") + "从本视角给出了基础结论：方案可以进入初步讨论，但还需要更完整的竞品、成本与用户反馈信息。");
+        fallback.put("suggestions", List.of("明确目标SKU与使用场景", "补充视觉主次层级", "进行小样打样与用户反馈"));
+        fallback.put("subScores", Map.of("设计表现", 72, "市场潜力", 70, "成本生产", 74, "消费转化", 72, "爆款对标", 68));
+        fallback.put("risks", List.of(Map.of("level", "中", "name", "信息不足", "advice", "补充目标渠道、竞品价格、预计销量和工艺参数后复评")));
+        fallback.put("opportunities", List.of("可先做小批量打样验证", "可围绕地域文化故事强化传播点"));
+        fallback.put("nextActions", List.of("完善竞品/爆款参考", "进入BOM与成本测算", "生成改版视觉方案"));
+        fallback.put("benchmark", "暂未获得完整爆款对标数据，建议补充竞品链接、价格、销量、卖点。");
+        fallback.put("degraded", true);
+        return fallback;
     }
 
     private Map<String,Object> buildReviewMatrix(List<Map<String,Object>> results) {
