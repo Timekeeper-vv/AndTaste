@@ -30,10 +30,12 @@ need systemctl
 ROOT_DIR="$(cd "$APP_DIR" && pwd)"
 git_repo(){ (cd "$ROOT_DIR" && git "$@"); }
 ENV_FILE="$ROOT_DIR/.env"
+MYSQL_ADMIN_PASSWORD_OVERRIDE="${MYSQL_ADMIN_PASSWORD:-}"
 set -a
 # shellcheck disable=SC1090
 source "$ENV_FILE"
 set +a
+[ -n "$MYSQL_ADMIN_PASSWORD_OVERRIDE" ] && MYSQL_ADMIN_PASSWORD="$MYSQL_ADMIN_PASSWORD_OVERRIDE"
 
 APP_PORT="${APP_PORT:-8080}"
 DB_HOST="${DB_HOST:-127.0.0.1}"
