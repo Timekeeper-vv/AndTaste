@@ -217,7 +217,7 @@ update_code(){
   remote_head="$(git_repo rev-parse "origin/$BRANCH")"
   git_repo merge-base --is-ancestor "$OLD_HEAD" "$remote_head" || \
     die "远端不是当前版本的快进更新，未修改服务器代码；请人工检查分支"
-  if [ "$(git_repo branch --show-current)" != "$BRANCH" ]; then
+  if [ "$(git_repo symbolic-ref --short HEAD 2>/dev/null || true)" != "$BRANCH" ]; then
     if git_repo show-ref --verify --quiet "refs/heads/$BRANCH"; then
       git_repo checkout "$BRANCH"
     else
