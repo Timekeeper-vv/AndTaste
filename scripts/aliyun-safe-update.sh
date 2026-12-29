@@ -218,7 +218,9 @@ update_code(){
   info "获取 origin/$BRANCH，并仅允许快进更新"
   git_repo fetch origin "$BRANCH"
   local remote_head
-  remote_head="$(git_repo rev-parse "origin/$BRANCH")"
+  # Older Git versions on Alibaba Cloud may update FETCH_HEAD without
+  # refreshing the remote-tracking ref, so use the just-fetched commit.
+  remote_head="$(git_repo rev-parse FETCH_HEAD)"
   local merge_base
   merge_base="$(git_repo merge-base "$OLD_HEAD" "$remote_head")"
   [ "$merge_base" = "$OLD_HEAD" ] || \
