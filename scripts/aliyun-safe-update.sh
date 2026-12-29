@@ -8,6 +8,7 @@ APP_DIR="${APP_DIR:-/opt/smart_pig}"
 BRANCH="${BRANCH:-main}"
 BACKUP_ROOT="${BACKUP_ROOT:-/opt/smart_pig-backups}"
 CANDIDATE_PORT="${CANDIDATE_PORT:-18080}"
+FORCE_REDEPLOY="${FORCE_REDEPLOY:-0}"
 HEALTH_PATH="${HEALTH_PATH:-/actuator/health/readiness}"
 APP_NAME="smart-pig"
 SERVICE_UNIT="/etc/systemd/system/${APP_NAME}.service"
@@ -225,7 +226,7 @@ update_code(){
     fi
   fi
   git_repo pull --ff-only origin "$BRANCH"
-  if [ "$(git_repo rev-parse HEAD)" = "$OLD_HEAD" ]; then
+  if [ "$(git_repo rev-parse HEAD)" = "$OLD_HEAD" ] && [ "$FORCE_REDEPLOY" != "1" ]; then
     NO_UPDATE=1
     printf '%s\n' "$OLD_HEAD" > "$BACKUP_DIR/git-head-after.txt"
     info "origin/$BRANCH 没有新提交，不重启线上服务"
