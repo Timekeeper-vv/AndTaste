@@ -21,6 +21,7 @@ if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
   export JAVA_HOME
   PATH="$JAVA_HOME/bin:$PATH"
   export PATH
+  hash -r 2>/dev/null || true
 fi
 HEALTH_PATH="${HEALTH_PATH:-/actuator/health/readiness}"
 APP_NAME="smart-pig"
