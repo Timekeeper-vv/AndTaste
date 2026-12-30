@@ -269,6 +269,7 @@ start_candidate(){
   info "在 127.0.0.1:$CANDIDATE_PORT 启动候选版本做健康检查"
   cd "$BACKEND_DIR"
   nohup env SERVER_ADDRESS=127.0.0.1 \
+    SPRING_PROFILES_ACTIVE=local SPRING_FLYWAY_ENABLED=false \
     java ${JAVA_OPTS:--Xms512m -Xmx1536m -XX:+UseG1GC -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Shanghai} \
     -jar "$NEW_JAR_PATH" --server.port="$CANDIDATE_PORT" --server.address=127.0.0.1 \
     --app.scheduling.enabled=false > "$candidate_log" 2>&1 &
