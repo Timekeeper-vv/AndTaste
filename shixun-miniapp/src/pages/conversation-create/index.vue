@@ -135,7 +135,6 @@
           <view class="result-tool" @tap="generateModelGuarded"><view class="result-tool-icon tool-3d">3D</view><text>3D</text></view>
           <view class="result-tool" @tap="submitCurrentForReview"><view class="result-tool-icon">✓</view><text>提交审核</text></view>
         </view>
-        <view v-if="previousImage" class="result-revert" @tap="revertToPreviousImage"><text>‹ 回到上一效果图</text></view>
       </view>
 
       <view v-if="multiviewBundleId || multiviewImages.length" id="multiview-output" class="output-surface">
@@ -1259,12 +1258,6 @@ function previewHistoryUrl(url: string) {
   if (url) uni.previewImage({ urls: [url] })
 }
 
-// 最近一张历史原图，用于「回到上一效果图」快捷操作。
-const previousImage = computed(() => {
-  const list = historyCards.value.filter(item => item.step === 'image')
-  return list.length ? list[list.length - 1] : null
-})
-
 async function revertToHistory(item: { key: string; step: string; assetId: number; url: string; label: string; version?: ProjectStepVersion; data?: any }) {
   if (item.version) {
     await switchVersion(item.step, item.version)
@@ -1275,7 +1268,7 @@ async function revertToHistory(item: { key: string; step: string; assetId: numbe
     rememberResult('image', generatedAssetId.value, previewUrl.value, '原图')
     generatedAssetId.value = item.assetId
     previewUrl.value = item.url || await freshAssetPreview(item.assetId)
-    uni.showToast({ title: '已回到上一效果图', icon: 'none' })
+    uni.showToast({ title: '已切回此版本', icon: 'none' })
     return
   }
   if (item.step === 'multiview' && item.data) {
@@ -1292,12 +1285,6 @@ async function revertToHistory(item: { key: string; step: string; assetId: numbe
     await refreshRestoredPreviews()
     uni.showToast({ title: '已回到三视图效果图', icon: 'none' })
   }
-}
-
-async function revertToPreviousImage() {
-  const prev = previousImage.value
-  if (!prev) return
-  await revertToHistory(prev)
 }
 
 async function loadAllVersionThumbnails() {
