@@ -700,8 +700,12 @@ public class CreativeAiController {
             Long sessionId = linked.isEmpty() ? null : linked.get(0);
             if (sessionId == null) {
                 List<Long> historical = jdbc.query(
-                        "SELECT session_id FROM creative_conversation_event WHERE user_id=? AND (payload_json LIKE ? OR payload_json LIKE ?) ORDER BY id DESC LIMIT 1",
-                        (rs, rowNum) -> rs.getLong(1), userId, "%\"generatedAssetId\":" + assetId + "%", "%\"assetId\":" + assetId + "%");
+                        "SELECT session_id FROM creative_conversation_event WHERE user_id=? AND (payload_json LIKE ? OR payload_json LIKE ? OR payload_json LIKE ? OR payload_json LIKE ?) ORDER BY id DESC LIMIT 1",
+                        (rs, rowNum) -> rs.getLong(1), userId,
+                        "%\"generatedAssetId\":" + assetId + "%",
+                        "%\"assetId\":" + assetId + "%",
+                        "%\"inputAssetId\":" + assetId + "%",
+                        "%\"simulationAssetId\":" + assetId + "%");
                 sessionId = historical.isEmpty() ? null : historical.get(0);
             }
             if (sessionId != null) row.put("sessionId", sessionId);
