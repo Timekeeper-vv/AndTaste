@@ -231,10 +231,23 @@ normalize_generated_static_changes(){
   info "未跟踪的服务器运行文件保持原样，不参与 Git 更新"
 }
 
+fetch_branch(){
+  local fetch_ok=0
+  for attempt in 1 2 3; do
+    if git_repo fetch origin "$BRANCH"; then
+      fetch_ok=1
+      break
+    fi
+    warn "GitHub 拉取失败，第 ${attempt} 次重试"
+    sleep $((attempt * 3))
+  done
+  [ "$fetch_ok" -eq 1 ] || die "无法从 GitHub 获取 origin/$BRANCH，当前服务未切换；请稍后重试"
+}
+
 update_code(){
   normalize_generated_static_changes
   info "获取 origin/$BRANCH，并仅允许快进更新"
-  git_repo fetch origin "$BRANCH"
+  fetch_branch
   local remote_head
   # Older Git versions on Alibaba Cloud may update FETCH_HEAD without
   # refreshing the remote-tracking ref, so use the just-fetched commit.
@@ -345,6 +358,8 @@ case "$BACKUP_ROOT" in
 esac
 run_root systemctl cat "$APP_NAME.service" >/dev/null 2>&1 || die "找不到 $APP_NAME.service；请先执行一次 production 部署"
 
+info "预检查 GitHub 连接"
+fetch_branch
 prepare_backup
 update_code
 [ "$NO_UPDATE" -eq 0 ] || exit 0
