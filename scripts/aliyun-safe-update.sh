@@ -9,8 +9,19 @@ BRANCH="${BRANCH:-main}"
 BACKUP_ROOT="${BACKUP_ROOT:-/opt/smart_pig-backups}"
 CANDIDATE_PORT="${CANDIDATE_PORT:-18080}"
 FORCE_REDEPLOY="${FORCE_REDEPLOY:-0}"
-SKIP_DB_INIT="${SKIP_DB_INIT:-0}"
-BACKEND_ONLY="${BACKEND_ONLY:-0}"
+SKIP_DB_INIT="${SKIP_DB_INIT:-1}"
+BACKEND_ONLY="${BACKEND_ONLY:-1}"
+
+# Alibaba Cloud legacy hosts may keep Java 7 as the shell default even when
+# Corretto 17 is installed. Prefer the project runtime automatically.
+if [ -z "${JAVA_HOME:-}" ] && [ -x /usr/lib/jvm/java-17-amazon-corretto/bin/java ]; then
+  JAVA_HOME=/usr/lib/jvm/java-17-amazon-corretto
+fi
+if [ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ]; then
+  export JAVA_HOME
+  PATH="$JAVA_HOME/bin:$PATH"
+  export PATH
+fi
 HEALTH_PATH="${HEALTH_PATH:-/actuator/health/readiness}"
 APP_NAME="smart-pig"
 SERVICE_UNIT="/etc/systemd/system/${APP_NAME}.service"
@@ -106,9 +117,14 @@ dump_database(){
     run_root timeout "$dump_timeout" mysqldump $dump_common -u"$MYSQL_ADMIN_USER" "$DB_NAME" \
       | gzip -9 > "$DB_BACKUP" || dump_rc=$?
   else
-    [ -n "$MYSQL_ADMIN_PASSWORD" ] || die "远程 MySQL/RDS 必须设置 MYSQL_ADMIN_PASSWORD"
-    MYSQL_PWD="$MYSQL_ADMIN_PASSWORD" timeout "$dump_timeout" mysqldump -h"$DB_HOST" -P"$DB_PORT" \
-      -u"$MYSQL_ADMIN_USER" $dump_common "$DB_NAME" | gzip -9 > "$DB_BACKUP" || dump_rc=$?
+    if [ -n "$MYSQL_ADMIN_PASSWORD" ]; then
+      MYSQL_PWD="$MYSQL_ADMIN_PASSWORD" timeout "$dump_timeout" mysqldump -h"$DB_HOST" -P"$DB_PORT" \
+        -u"$MYSQL_ADMIN_USER" $dump_common "$DB_NAME" | gzip -9 > "$DB_BACKUP" || dump_rc=$?
+    else
+      [ -n "$DB_PASSWORD" ] || die "数据库备份需要 DB_PASSWORD；请检查 .env"
+      MYSQL_PWD="$DB_PASSWORD" timeout "$dump_timeout" mysqldump -h"$DB_HOST" -P"$DB_PORT" \
+        -u"$DB_USER" $dump_common "$DB_NAME" | gzip -9 > "$DB_BACKUP" || dump_rc=$?
+    fi
   fi
   [ "$dump_rc" -eq 0 ] || die "mysqldump 备份失败（退出码 $dump_rc）；退出码 124 表示超时，通常是数据库有锁/长事务"
   [ -s "$DB_BACKUP" ] && gzip -t "$DB_BACKUP" || die "数据库备份为空或校验失败"
