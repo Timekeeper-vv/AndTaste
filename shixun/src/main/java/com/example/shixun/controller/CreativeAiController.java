@@ -46,6 +46,7 @@ import org.slf4j.LoggerFactory;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -3326,6 +3327,33 @@ public class CreativeAiController {
         ResponseEntity.BodyBuilder result=ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(type);
         if(zip) result.header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename*=UTF-8''"+URLEncoder.encode(fileName,StandardCharsets.UTF_8).replace("+","%20"));
         return result.body(Files.readAllBytes(file));
+    }
+
+    @GetMapping("/bundles/{id}/download-views")
+    public ResponseEntity<byte[]> downloadBundleViews(@PathVariable Long id) throws Exception {
+        Long userId = requireCurrentConsumerUser();
+        Integer owned = jdbc.queryForObject("SELECT COUNT(*) FROM creative_multiview_bundle WHERE id=? AND user_id=?", Integer.class, id, userId);
+        if (owned == null || owned == 0) throw new ResponseStatusException(HttpStatus.NOT_FOUND, "作品包不存在或无权访问");
+        List<Map<String,Object>> items = jdbc.queryForList("SELECT i.view_key viewKey,i.label,i.asset_id assetId FROM creative_multiview_bundle_item i WHERE i.bundle_id=? ORDER BY CASE i.view_key WHEN 'front' THEN 1 WHEN 'left' THEN 2 WHEN 'back' THEN 3 ELSE 4 END,i.id", id);
+        if (items.isEmpty()) throw new IllegalStateException("三视图作品包没有可下载图片");
+        ByteArrayOutputStream buffer = new ByteArrayOutputStream();
+        try (ZipOutputStream zip = new ZipOutputStream(buffer)) {
+            Set<String> names = new HashSet<>();
+            for (Map<String,Object> item : items) {
+                Long assetId = numberAsLong(item.get("assetId"));
+                if (assetId == null) continue;
+                Path file = resolveAssetImage(assetId);
+                String ext = file.getFileName().toString().contains(".") ? file.getFileName().toString().substring(file.getFileName().toString().lastIndexOf('.')) : ".jpg";
+                String name = String.valueOf(item.get("viewKey")) + ext;
+                if (!names.add(name)) name = String.valueOf(assetId) + ext;
+                zip.putNextEntry(new ZipEntry(name));
+                Files.copy(file, zip);
+                zip.closeEntry();
+            }
+        }
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore()).contentType(MediaType.parseMediaType("application/zip"))
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + URLEncoder.encode("三视图-" + id + ".zip", StandardCharsets.UTF_8).replace("+", "%20"))
+                .body(buffer.toByteArray());
     }
 
     @GetMapping("/assets/{id}/model-content")

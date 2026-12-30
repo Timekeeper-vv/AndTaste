@@ -474,10 +474,35 @@ function exportBundle(bundle: any) {
       else uni.showToast({ title: '该作品包暂未关联3D模型', icon: 'none' })
       return
     }
-    const selected = tapIndex === 0 ? urls[0] : urls[1]
-    if (selected) openImage(selected, urls)
-    else uni.showToast({ title: '暂无对应图片', icon: 'none' })
+    if (tapIndex === 0) void downloadBundleImage(bundle)
+    else void downloadBundleViews(bundle)
   } })
+}
+
+async function saveDownloadedFile(url: string, title: string) {
+  const session = readMiniSession()
+  if (!session?.token) { promptLogin('下载作品'); return }
+  uni.showLoading({ title: `正在下载${title}…`, mask: true })
+  try {
+    const result = await uni.downloadFile({ url, timeout: 120000, header: { Authorization: `Bearer ${session.token}` } })
+    if (result.statusCode < 200 || result.statusCode >= 300 || !result.tempFilePath) throw new Error(`下载失败（${result.statusCode || '网络异常'}）`)
+    const saved = await uni.saveFile({ tempFilePath: result.tempFilePath })
+    uni.showModal({ title: '下载完成', content: `${title}已保存到微信文件，可从微信文件中发送或查看。`, showCancel: false })
+    return saved.savedFilePath
+  } catch (error: any) {
+    uni.showToast({ title: error?.message || `${title}下载失败`, icon: 'none' })
+  } finally { uni.hideLoading() }
+}
+
+async function downloadBundleImage(bundle: any) {
+  const assetId = bundle?.simulationAssetId || bundle?.images?.[0]?.assetId
+  if (!assetId) { uni.showToast({ title: '暂无产品大图', icon: 'none' }); return }
+  await saveDownloadedFile(apiUrl(`/api/creative/ai/assets/${encodeURIComponent(String(assetId))}/content`), '产品大图')
+}
+
+async function downloadBundleViews(bundle: any) {
+  if (!bundle?.id) { uni.showToast({ title: '作品包编号无效', icon: 'none' }); return }
+  await saveDownloadedFile(apiUrl(`/api/creative/ai/bundles/${encodeURIComponent(String(bundle.id))}/download-views`), '三视图 ZIP')
 }
 
 function copy(asset: any) {
