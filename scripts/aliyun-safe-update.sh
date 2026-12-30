@@ -49,6 +49,15 @@ set -a
 source "$ENV_FILE"
 set +a
 [ -n "$MYSQL_ADMIN_PASSWORD_OVERRIDE" ] && MYSQL_ADMIN_PASSWORD="$MYSQL_ADMIN_PASSWORD_OVERRIDE"
+# Production builds must use the installed Corretto 17 even if an old
+# JAVA_HOME value exists in the server .env file.
+if [ -x /usr/lib/jvm/java-17-amazon-corretto/bin/java ]; then
+  JAVA_HOME=/usr/lib/jvm/java-17-amazon-corretto
+  export JAVA_HOME
+  PATH="$JAVA_HOME/bin:$PATH"
+  export PATH
+  hash -r 2>/dev/null || true
+fi
 
 APP_PORT="${APP_PORT:-8080}"
 DB_HOST="${DB_HOST:-127.0.0.1}"
